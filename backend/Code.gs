@@ -207,7 +207,8 @@ function doPost(e) {
     if (body.action === 'insights') {
       const last = getState('insights');
       if (last && Date.now() - new Date(last.generatedAt).getTime() < 3600e3) return out({ ok: true, insights: last, note: 'Refreshed less than an hour ago.' });
-      return out({ ok: true, insights: weeklyReview() });
+      if (!props().getProperty('MISTRAL_KEY')) return out({ ok: false, error: 'No MISTRAL_KEY in Script properties.' });
+      try { return out({ ok: true, insights: weeklyReview(true) }); } catch (err) { return out({ ok: false, error: 'Mistral: ' + String(err.message || err).slice(0, 160) }); }
     }
     return out({ ok: false, error: 'Unknown action.' });
   } catch (err) {
@@ -284,6 +285,11 @@ function coachAI(s, context) {
   return { when: String(r.when || (s.sport === 'pool' ? 'Next pool session' : 'Before next class')).slice(0, 60), technique: String(r.technique).slice(0, 400), intensity: String(r.intensity).slice(0, 400) };
 }
 
+/** Run this from the editor to check your Mistral key. The result shows in the Execution log. */
+function testMistral() {
+  Logger.log(JSON.stringify(mistral('Reply only with JSON: {"ok": true}', 'Say ok.')));
+}
+
 function mistral(system, user) {
   const key = props().getProperty('MISTRAL_KEY');
   if (!key) throw new Error('MISTRAL_KEY is not set.');
@@ -308,7 +314,7 @@ function mistral(system, user) {
 
 const REVIEW_SYSTEM = 'You write the weekly review in a personal training app for an adult beginner who swims alone (technique blocks) and boxes with a coach. Use only the numbers given; never invent data. Plain, warm, specific English, short sentences, no emoji. Reply only with JSON: {"weekLine": one sentence on how this week went, "wentWell": [1-3 short sentences], "watchOut": [1-3 short sentences], "changes": [1-3 short sentences about next week], "metrics": {"rhr": one sentence, "hrv": one sentence, "sleep": one sentence, "vo2": one sentence, "load": one sentence}, "consistency": one or two sentences about which training days he keeps or skips, "goalTips": {"<goal id>": one sentence each}}. Omit a metric sentence if there is no data for it.';
 
-function weeklyReview() {
+function weeklyReview(throwErrors) {
   const wellness = readObjects('wellness'), acts = readObjects('activities'), logs = allLogs();
   const prefs = getState('prefs') || DEFAULT_PREFS, goals = getState('goals') || [];
   const today = new Date(), mon = addDays(today, -((today.getDay() + 6) % 7));
@@ -326,7 +332,7 @@ function weeklyReview() {
   const input = { reviewedWeek: { from: reviewFrom, to: reviewTo, sessions: week }, weeklyTrend12: weeks, trainingDaysPlanned: prefs.days, weeklyTarget: prefs.sessions, weekdayAttendance: days, goals: goals.map((g) => ({ id: g.id, name: g.name, target: g.target, by: g.by })) };
   let r;
   if (props().getProperty('MISTRAL_KEY')) {
-    try { r = mistral(REVIEW_SYSTEM, JSON.stringify(input)); } catch (e) { r = null; }
+    try { r = mistral(REVIEW_SYSTEM, JSON.stringify(input)); } catch (e) { if (throwErrors) throw e; Logger.log('Weekly review failed: ' + e.message); r = null; }
   }
   if (!r) return getState('insights');
   const insights = Object.assign({}, r, { weekFrom: reviewFrom, weekTo: reviewTo, generatedAt: new Date().toISOString() });

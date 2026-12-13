@@ -721,6 +721,7 @@ function vPrefs() {
 <p style="margin:12px 0 0">Garmin → intervals.icu → your Google Sheet → this app.</p>
 <p class="d" style="margin:4px 0 0">${synced ? `Last sync: ${dm(synced)}, ${pad(synced.getHours())}:${pad(synced.getMinutes())}. It runs every morning at 06:00.` : 'No sync yet.'} ${D.ai ? 'Claude: on (Mistral).' : 'Claude: off, add MISTRAL_KEY in Apps Script.'}</p>
 <div class="seg" style="--n:2;margin-top:14px"><button type="button" class="btn" data-act="syncNow">Sync now</button><button type="button" class="btn" data-act="aiNow">New insights</button></div>
+${ui.aiError ? `<p class="panel" style="margin-top:14px">Last Claude error: ${esc(ui.aiError)}</p>` : ''}
 <button type="button" class="btn wide" data-act="disconnect">Disconnect, back to demo</button>`
     : `${sec('Your data', 'demo mode')}
 <p class="d" style="margin:12px 0 0">You're looking at random demo data. Paste the web app URL and token from your Apps Script setup to switch to your own.</p>
@@ -853,7 +854,7 @@ document.addEventListener('click', (e) => {
   if (act === 'sess') { S.prefs.sessions = clamp(S.prefs.sessions + +v, 1, 7); pushState(); return keep(); }
   if (act === 'day') { S.prefs.days[+v] = !S.prefs.days[+v]; pushState(); return keep(); }
   if (act === 'syncNow') { toast('Syncing with intervals.icu…'); apiPost({ action: 'sync' }).then(() => refresh()).then(() => toast('Synced')).catch((err) => toast(String(err.message || 'Sync failed').slice(0, 80))); return; }
-  if (act === 'aiNow') { toast('Asking Claude…'); apiPost({ action: 'insights' }).then((r) => { REMOTE.insights = r.insights; saveCache(); gen(); keep(); toast(r.insights ? (r.note ? 'Already fresh' : 'Insights updated') : 'Claude is off: add your Mistral key'); }).catch(() => toast("Couldn't reach Claude")); return; }
+  if (act === 'aiNow') { toast('Asking Claude…'); apiPost({ action: 'insights' }).then((r) => { REMOTE.insights = r.insights; saveCache(); gen(); keep(); toast(r.note ? 'Already fresh' : 'Insights updated'); }).catch((err) => { ui.aiError = String(err.message || err); keep(); toast(D.ai ? 'Claude failed, see Settings' : 'Claude is off: add your Mistral key'); }); return; }
   if (act === 'disconnect') { try { localStorage.removeItem(API_KEY); localStorage.removeItem(CACHE_KEY); } catch (e2) {} API = null; REMOTE = null; try { S = fill(JSON.parse(localStorage.getItem(KEY))); } catch (e3) { S = fill(); } if (!S.goals) S.goals = defaultGoals(); gen(); toast('Back to demo data'); return keep(); }
   if (act === 'reseed') { S.seed = Math.floor(Math.random() * 1e9); S.logs = {}; S.extra = []; persist(); gen(); toast('New random data'); return keep(); }
   if (act === 'reset') { try { localStorage.removeItem(KEY); } catch (e) {} S = fill(); S.goals = defaultGoals(); persist(); gen(); toast('Reset'); return keep(); }
