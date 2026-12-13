@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light only">
+<meta name="theme-color" content="#CBC8D1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Training">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Training tracker</title>
+<meta name="claude:search" content="A working mobile prototype of a personal training tracker for pool swimming and boxing, filled with random demo data. You see today's call, watch metrics with trends and plain-language insights, a GitHub-style grid of training weeks, a generated plan with structured pool sessions, a post-session log with coach suggestions, goals, records, a drill library, settings and a home screen widget preview. It looks like an e-ink sports watch face: grey ground, black ink, dot shading and typewriter labels, with a sparkle marking AI-written text.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, plain, like a sports watch talking to you
+   IDEA: an e-ink watch face stretched to a phone
+   PICTURE: today's call, the weekly grid and the written pool session
+   COLOUR and TYPE: e-ink grey, one black ink; Archivo for reading and numbers, Courier Prime only for small labels
+   LAYOUT: one narrow column, sections with air between them, tabs at the bottom */
+:root,:root[data-theme=light],:root[data-theme=dark]{color-scheme:light;--bg:#CBC8D1;--panel:#D9D6DE;--ink:#1C1B20;--mute:#45424D;--rule:#A8A4AF}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+button,input,textarea{font:inherit;color:inherit}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{max-width:480px;margin:0 auto;padding:max(28px,env(safe-area-inset-top)) 22px calc(110px + env(safe-area-inset-bottom))}
+.num,h1.big{font-family:Archivo,sans-serif;font-weight:900;letter-spacing:-.03em}
+h1.big{margin:0;font-size:clamp(36px,11vw,46px);line-height:1;text-transform:uppercase}
+.lab{font-family:'Courier Prime',ui-monospace,monospace;font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.02em}
+.sub{color:var(--mute);margin-top:6px}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.back{display:inline-block;padding:10px 0}
+.sec{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:40px;padding-bottom:8px;border-bottom:2px solid var(--ink)}
+.sec h2{margin:0;font-size:15px;font-weight:800;text-transform:uppercase;letter-spacing:.04em}
+.sec .lab{color:var(--mute)}
+.row{display:flex;gap:14px;align-items:flex-start;padding:14px 0;border-bottom:1px solid var(--rule);width:100%;text-align:left;background:none;border-left:0;border-right:0;border-top:0;color:inherit}
+button.row{cursor:pointer}
+.row .day{width:56px;flex:none;padding-top:2px}
+.t{font-weight:700;font-size:16px;line-height:1.3}
+.d{font-size:14px;color:var(--mute);line-height:1.45}
+.grow{flex:1}.m{color:var(--mute)}
+.btn{min-height:44px;border:1.5px solid var(--ink);background:transparent;font-family:'Courier Prime',monospace;font-weight:700;font-size:14px;text-transform:uppercase;cursor:pointer;padding:0 12px;display:inline-flex;align-items:center;justify-content:center}
+.btn.on,.btn.fill{background:var(--ink);color:var(--bg)}
+.wide{width:100%;margin-top:18px;min-height:48px}
+.seg{display:grid;gap:6px;grid-template-columns:repeat(var(--n),minmax(0,1fr))}
+.q{display:block;margin:26px 0 8px;font-weight:700}
+.fld{width:100%;border:1.5px solid var(--ink);background:var(--panel);font-size:16px;padding:10px 12px;min-height:44px;border-radius:0}
+textarea.fld{resize:vertical;min-height:84px}
+.fld::placeholder{color:var(--mute)}
+.tag{font-family:'Courier Prime',monospace;font-weight:700;font-size:11px;text-transform:uppercase;border:1px solid var(--ink);padding:1px 5px;white-space:nowrap}
+.tag.inv{background:var(--ink);color:var(--bg)}
+.dots{background-image:radial-gradient(circle,var(--ink) .9px,transparent 1.2px);background-size:3px 3px}
+.panel{background:var(--panel);border:1.5px solid var(--ink);padding:16px;margin-top:18px}
+.hero{border:2px solid var(--ink);margin-top:24px}
+.hero .top{padding:8px 14px;border-bottom:2px solid var(--ink);display:flex;justify-content:space-between;gap:10px}
+.hero .body{padding:16px 14px}
+.ai{display:flex;gap:8px;align-items:flex-start}
+.ai svg{flex:none;margin-top:4px}
+.aihead{display:flex;gap:6px;align-items:center;margin-bottom:8px}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1.5px solid var(--ink);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav.tabs div{max-width:480px;margin:0 auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:0 8px}
+nav.tabs a{min-height:58px;display:flex;align-items:center;justify-content:center;font-family:'Courier Prime',monospace;font-weight:700;font-size:13px;text-transform:uppercase;color:var(--mute);border-top:3px solid transparent;margin-top:-1.5px}
+nav.tabs a[aria-current=page]{color:var(--ink);border-top-color:var(--ink)}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 14px;font-family:'Courier Prime',monospace;font-weight:700;font-size:13px;text-transform:uppercase;z-index:9;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+</style>
+
+<main class="app" id="view" aria-live="polite"><p class="sub">Loading…</p></main>
+<nav class="tabs" aria-label="Main"><div>
+<a href="#overview" data-tab="overview">Overview</a>
+<a href="#training" data-tab="training">Training</a>
+<a href="#log" data-tab="log">Log</a>
+<a href="#goals" data-tab="goals">Goals</a>
+</div></nav>
+<div class="toast" id="toast" role="status"></div>
+
+<style>
+.met{padding:16px 0;border-bottom:1px solid var(--rule)}
+.met .mh{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.met .mr{display:flex;justify-content:space-between;gap:12px;margin-top:2px}
+.spark{display:block;width:100%;height:30px;margin:10px 0 8px}
+.gh{display:grid;grid-template-columns:16px repeat(20,minmax(0,1fr));gap:3px;margin-top:12px}
+.gh .l{font:700 10px 'Courier Prime',monospace;color:var(--mute);line-height:1;align-self:center}
+.gh .c{aspect-ratio:1;border:1px solid var(--rule)}
+.gh .c.e{border-color:var(--ink)}
+.gh .c.h{background:var(--ink);border-color:var(--ink)}
+.gh .c.f{border:0}
+.gh .c.t{outline:1.5px dashed var(--ink);outline-offset:1px}
+.gh .w{height:5px;border:1px solid var(--rule)}
+.gh .w.y{background:var(--ink);border-color:var(--ink)}
+.gh .w.now{border:1px dashed var(--ink)}
+.gh .mo{font:700 10px 'Courier Prime',monospace;color:var(--mute);text-transform:uppercase;white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;align-items:center;color:var(--mute)}
+.legend span{display:flex;gap:5px;align-items:center}
+.legend i{width:10px;height:10px;display:inline-block;border:1px solid var(--ink)}
+.bar{height:10px;border:1px solid var(--ink);margin-top:10px}
+.bar>span{display:block;height:100%;background:var(--ink)}
+.blocks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:8px}
+.blocks span{height:8px;border:1px solid var(--ink)}
+.blocks span.y{background:var(--ink)}
+.blabels{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:5px;font:700 10px 'Courier Prime',monospace;text-transform:uppercase;color:var(--mute)}
+.set{margin-top:32px}
+.set .sh{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:8px;border-bottom:2px solid var(--ink)}
+.set .sh b{font-size:17px;font-weight:800;text-transform:uppercase}
+.rep{padding:12px 0;border-bottom:1px solid var(--rule)}
+.rep .rh{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.sw{width:46px;height:26px;flex:none;border:1.5px solid var(--ink);background:transparent;padding:2px;display:flex;cursor:pointer}
+.sw span{width:18px;height:18px;background:var(--ink)}
+.sw[aria-checked=true]{background:var(--ink);justify-content:flex-end}
+.sw[aria-checked=true] span{background:var(--bg)}
+.step{display:flex;align-items:center;gap:12px}
+.step .btn{width:44px;padding:0;font-size:18px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chips .btn{min-height:36px;font-size:13px;border-width:1px}
+.wid{display:flex;gap:14px;flex-wrap:wrap;margin-top:16px}
+.wsm,.wmd{background:var(--bg);border:1.5px solid var(--ink);border-radius:22px;padding:14px;height:156px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 6px 0 -3px var(--rule)}
+.wsm{width:156px}.wmd{width:100%;max-width:340px;flex-direction:row;gap:14px}
+.wdots{display:flex;gap:4px}.wdots i{width:14px;height:14px;border:1.5px solid var(--ink)}.wdots i.y{background:var(--ink)}
+.wgrid{display:grid;grid-template-columns:repeat(8,10px);gap:3px}.wgrid i{height:10px;border:1px solid var(--ink)}.wgrid i.y{background:var(--ink)}
+</style>
+
+<script>
+{
+const KEY = 'tt-demo-v1';
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const parse = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const monday = (d) => { const x = midnight(d); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; };
+const dow = (d) => (d.getDay() + 6) % 7;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const avg = (x) => x.length ? x.reduce((a, b) => a + b, 0) / x.length : 0;
+const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const DAYNAME = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const short = (d) => DOW[dow(d)] + ' ' + d.getDate();
+const dm = (d) => d.getDate() + ' ' + MON[d.getMonth()];
+const dmy = (d) => dm(d) + (d.getFullYear() !== TODAY.getFullYear() ? ' ' + d.getFullYear() : '');
+const isoWeek = (d) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const k = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - k); const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y) / 864e5 + 1) / 7); };
+const mmss = (s) => Math.floor(s / 60) + ':' + pad(Math.round(s % 60));
+const pct = (x) => Math.round(x * 100) + '%';
+const rng = (a) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const TODAY = midnight(new Date());
+const SPARK = '<svg width="13" height="13" viewBox="0 0 16 16" role="img" aria-label="Written by Claude"><path d="M8 0l1.9 6.1L16 8l-6.1 1.9L8 16l-1.9-6.1L0 8l6.1-1.9z" fill="currentColor"/></svg>';
+const ai = (text, cls = 'd') => `<p class="ai ${cls}" style="margin:0">${SPARK}<span>${esc(text)}</span></p>`;
+const aiHead = (label = "Claude's take") => `<div class="aihead lab">${SPARK}<span>${label}</span></div>`;
+
+const DEF_PREFS = { sports: { pool: true, boxing: true, run: false, cali: false }, metrics: { rhr: true, hrv: true, sleep: true, vo2: true, load: true, bb: false, stress: false }, sessions: 3, everyGoal: true, deload: true, move: true, painEase: true, review: true, drills: true, autoAdjust: false, days: [false, true, true, false, true, true, false] };
+function fill(s) {
+  s = s || {};
+  s.seed = s.seed || Math.floor(Math.random() * 1e9);
+  s.prefs = Object.assign(JSON.parse(JSON.stringify(DEF_PREFS)), s.prefs || {});
+  s.logs = s.logs || {}; s.extra = s.extra || []; s.notes = s.notes || []; s.goals = s.goals || null;
+  return s;
+}
+let S;
+try { S = fill(JSON.parse(localStorage.getItem(KEY))); } catch (e) { S = fill(); }
+const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+const blankForm = () => ({ feel: 4, planned: 'yes', result: 'partly', pain: 'no', where: 'shoulder', rounds: 2, taught: '', feedback: '', tried: '', nonstop: '' });
+const ui = { logSport: 'boxing', form: blankForm(), saved: null, addGoal: false, drillSport: 'pool', poolId: null, thinking: false };
+
+/* ---------- your real data (Apps Script web app) ---------- */
+const API_KEY = 'tt-api-v1', CACHE_KEY = 'tt-cache-v1';
+let API = null;
+try { API = JSON.parse(localStorage.getItem(API_KEY)); } catch (e) {}
+const live = () => !!(API && API.url && API.token);
+let REMOTE = null, loading = false;
+try { if (live()) REMOTE = JSON.parse(localStorage.getItem(CACHE_KEY)); } catch (e) {}
+const saveCache = () => { try { localStorage.setItem(CACHE_KEY, JSON.stringify(REMOTE)); } catch (e) {} };
+async function apiGet(params = '') {
+  const r = await fetch(API.url + (API.url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(API.token) + params);
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || 'Something went wrong.');
+  return j;
+}
+async function apiPost(body) {
+  const r = await fetch(API.url, { method: 'POST', body: JSON.stringify(Object.assign({ token: API.token }, body)) });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || 'Something went wrong.');
+  return j;
+}
+function applyRemote() {
+  if (!REMOTE) return;
+  if (REMOTE.prefs) S.prefs = Object.assign(JSON.parse(JSON.stringify(DEF_PREFS)), REMOTE.prefs);
+  if (REMOTE.goals) S.goals = REMOTE.goals;
+  S.notes = REMOTE.notes || [];
+  gen();
+}
+async function refresh(quiet) {
+  if (!live()) return;
+  loading = !REMOTE;
+  if (loading) keep();
+  try { REMOTE = await apiGet(); saveCache(); applyRemote(); }
+  catch (e) { if (!quiet) toast("Couldn't reach your Sheet"); }
+  loading = false;
+  keep();
+}
+let saveT;
+function pushState() {
+  persist();
+  if (!live()) return;
+  clearTimeout(saveT);
+  saveT = setTimeout(() => apiPost({ action: 'saveState', prefs: S.prefs, goals: S.goals, notes: S.notes }).catch(() => toast("Couldn't save to your Sheet")), 600);
+}
+const reviewMon = () => dow(TODAY) === 6 ? monday(TODAY) : addDays(monday(TODAY), -7);
+const freshInsights = () => { const i = D && D.insights; return i && i.generatedAt && (Date.now() - new Date(i.generatedAt)) / 864e5 < 9 ? i : null; };
+
+/* ---------- demo data ---------- */
+const FB = ['Right hand drops when you jab', 'Turn the hip into the cross', 'Breathe out on every punch', 'Chin down, eyes up', 'Step out of range after a combo', 'Stay on the balls of your feet'];
+let D;
+function genReal() {
+  const R = REMOTE || { wellness: [], activities: [], logs: {} };
+  const num = (v) => v === '' || v == null || isNaN(+v) ? null : +v;
+  const days = (R.wellness || []).map((w) => ({ date: String(w.date).slice(0, 10), rhr: num(w.rhr), hrv: num(w.hrv), sleep: num(w.sleep), vo2: num(w.vo2), bb: null, stress: null })).sort((a, b) => a.date < b.date ? -1 : 1);
+  const logs = R.logs || {};
+  const hist = (R.activities || []).filter((a) => a.sport && a.sport !== 'other').map((a) => Object.assign({ id: String(a.id), date: String(a.date).slice(0, 10), sport: a.sport, name: a.name, min: num(a.min) || 0, dist: num(a.dist) || 0, hr: num(a.hr) || 0, load: num(a.load) || 0, nonstop: num(a.nonstop), fast100: num(a.fast100), logged: false }, logs[a.id] || {}));
+  Object.keys(logs).forEach((k) => { const l = logs[k]; if (l.session && !hist.some((h) => h.id === String(l.session.id))) hist.push(Object.assign({ load: 0 }, l.session, l)); });
+  hist.forEach((h) => { if (!h.logged && h.date < ymd(addDays(TODAY, -14))) h.logged = 'old'; });
+  hist.sort((a, b) => a.date < b.date ? -1 : 1);
+  D = { days, hist, start: addDays(monday(TODAY), -19 * 7), insights: R.insights || null, ai: !!R.ai, lastSync: R.lastSync || null };
+}
+function gen() {
+  if (live()) return genReal();
+  const R = rng(S.seed);
+  const start = addDays(monday(TODAY), -19 * 7);
+  const total = Math.round((TODAY - start) / 864e5);
+  const days = [], hist = [];
+  const sched = { 1: 'pool', 2: 'boxing', 4: 'pool', 5: 'boxing' };
+  const skip = { 1: .1, 2: .05, 4: .3, 5: .2 };
+  for (let i = 0; i <= total; i++) {
+    const d = addDays(start, i), p = i / total;
+    const boxedYesterday = hist.length && hist[hist.length - 1].sport === 'boxing' && hist[hist.length - 1].date === ymd(addDays(d, -1));
+    days.push({ date: ymd(d), rhr: Math.round(64 - 5 * p + (R() - .5) * 4), hrv: Math.round(38 + 9 * p + (R() - .5) * 8), sleep: +(6.4 + .7 * R() - (R() < .2 ? .7 : 0) - (boxedYesterday ? .5 : 0)).toFixed(1), vo2: Math.round(40 + 4 * p + (R() - .5) * .8), bb: clamp(Math.round(48 + 22 * p + (R() - .5) * 30), 5, 100), stress: clamp(Math.round(38 - 6 * p + (R() - .5) * 16), 5, 95) });
+    const sp = sched[dow(d)];
+    if (!sp || i === total || R() > .86 + .12 * p - skip[dow(d)]) continue;
+    const feel = clamp(Math.round(2.6 + R() * 2.4), 1, 5), pain = R() < .08 ? 'bit' : 'no';
+    if (sp === 'pool') {
+      const dist = Math.round((500 + 450 * p + R() * 200) / 50) * 50;
+      hist.push({ id: 's' + ymd(d) + 'p', date: ymd(d), sport: 'pool', dist, min: Math.round(dist / 22), hr: Math.round(128 + R() * 14), load: Math.round(dist / 12 + R() * 10), nonstop: Math.round((100 + 300 * p + R() * 50) / 25) * 25, fast100: Math.round(162 - 22 * p + R() * 6), feel, pain, where: pain === 'no' ? '' : 'shoulder', logged: true, planned: R() < .7 ? 'yes' : 'partly', result: ['worked', 'partly', 'partly', 'no'][Math.floor(R() * 4)], tried: ['breathing every 3', 'longer glide', 'exhaling underwater', ''][Math.floor(R() * 4)] });
+    } else {
+      hist.push({ id: 's' + ymd(d) + 'b', date: ymd(d), sport: 'boxing', min: 60, hr: Math.round(146 + R() * 12), load: Math.round(80 + R() * 25), rounds: Math.round(R() * (1 + 4 * p)), feel, pain, where: pain === 'no' ? '' : (R() < .5 ? 'shoulder' : 'wrist'), logged: true, feedback: FB[Math.floor(R() * FB.length)], taught: '' });
+    }
+  }
+  ['pool', 'boxing'].forEach((s) => { const l = hist.filter((h) => h.sport === s).pop(); if (l) l.logged = false; });
+  for (const h of hist) if (S.logs[h.id]) Object.assign(h, S.logs[h.id]);
+  for (const x of S.extra) hist.push(x);
+  hist.sort((a, b) => a.date < b.date ? -1 : 1);
+  D = { days, hist, start, insights: null, ai: false, lastSync: null };
+}
+
+/* ---------- derived numbers ---------- */
+const inRange = (a, b) => D.hist.filter((h) => h.date >= ymd(a) && h.date <= ymd(b));
+const pools = () => D.hist.filter((h) => h.sport === 'pool');
+const nonstopNow = () => Math.max(0, ...pools().map((h) => h.nonstop || 0));
+const fastNow = () => Math.min(999, ...pools().filter((h) => h.fast100).map((h) => h.fast100));
+const enabledMain = () => ['pool', 'boxing'].filter((s) => S.prefs.sports[s]);
+function weekMet(mon) {
+  const ss = inRange(mon, addDays(mon, 6));
+  const done = new Set(ss.map((s) => s.sport));
+  return ss.length >= S.prefs.sessions && (!S.prefs.everyGoal || enabledMain().every((s) => done.has(s)));
+}
+function boxingStreak(min) {
+  let n = 0, m = addDays(monday(TODAY), -7);
+  while (m >= D.start && inRange(m, addDays(m, 6)).filter((s) => s.sport === 'boxing').length >= min) { n++; m = addDays(m, -7); }
+  return n;
+}
+const METRICS = [
+  { k: 'rhr', name: 'Resting heart rate', desc: 'Beats per minute at rest. Lower means fitter.', unit: 'bpm', better: -1, dec: 0 },
+  { k: 'hrv', name: 'HRV', desc: 'How much your heartbeat varies at night. Higher means recovered.', unit: 'ms', better: 1, dec: 0 },
+  { k: 'sleep', name: 'Sleep', desc: 'Hours a night.', unit: 'h', better: 1, dec: 1 },
+  { k: 'vo2', name: 'VO2 max', desc: "Garmin's estimate of your aerobic fitness. Higher is fitter.", unit: '', better: 1, dec: 0 },
+  { k: 'load', name: 'Training load', desc: 'All your training in the last 7 days, against a normal week.', unit: '', better: 0, dec: 0 },
+  { k: 'bb', name: 'Body Battery', desc: 'Energy when you wake up, 0 to 100.', unit: '', better: 1, dec: 0 },
+  { k: 'stress', name: 'Stress', desc: "Garmin's all-day stress score. Lower is calmer.", unit: '', better: -1, dec: 0 }
+];
+const dayVals = (k, from, to) => D.days.filter((d) => d.date >= ymd(from) && d.date <= ymd(to)).map((d) => d[k]).filter((v) => v != null);
+const hasData = (k) => k === 'load' ? D.hist.length > 0 : D.days.some((d) => d[k] != null);
+const normalLoad = () => D.hist.filter((h) => h.date < ymd(addDays(TODAY, -6))).reduce((a, s) => a + s.load, 0) / Math.max(1, (TODAY - D.start) / 864e5 / 7 - 1);
+function metric(k, from, to) {
+  if (k === 'load') return [inRange(from, to).reduce((a, s) => a + s.load, 0), normalLoad()];
+  return [avg(dayVals(k, from, to)), avg(D.days.map((d) => d[k]).filter((v) => v != null))];
+}
+function weekly(k, n = 12) {
+  const out = [], mon = monday(TODAY);
+  for (let w = n - 1; w >= 0; w--) {
+    const a = addDays(mon, -7 * w), b = addDays(a, 6);
+    const v = dayVals(k, a, b > TODAY ? TODAY : b);
+    out.push(k === 'load' ? inRange(a, b).reduce((s, x) => s + x.load, 0) : v.length ? avg(v) : null);
+  }
+  return out;
+}
+function verdict(m, a, b) {
+  const rel = (a - b) / (b || 1);
+  if (m.k === 'load') return rel > .5 ? '▲ Much higher' : rel > .05 ? '▲ Higher' : rel < -.05 ? '▼ Lower' : '= Normal';
+  if (Math.abs(rel) < .02) return '= Same';
+  return (rel > 0 ? '▲ ' : '▼ ') + (rel * m.better > 0 ? 'Better' : 'Worse');
+}
+function metricInsight(m) {
+  const w = weekly(m.k, 12).filter((x) => x != null);
+  if (w.length < 6) return 'Not enough data for a trend yet. Give it a few weeks.';
+  const first = avg(w.slice(0, 4)), last = avg(w.slice(-4)), dlt = last - first;
+  const since = MON[addDays(monday(TODAY), -77).getMonth()];
+  const r = (x) => Math.abs(x).toFixed(m.dec);
+  if (m.k === 'rhr') return dlt <= -1 ? `Down ${r(dlt)} bpm since ${since}: your heart is getting fitter.` : dlt >= 1 ? `Up ${r(dlt)} bpm lately. That often means stress, short sleep or a cold coming.` : `Steady since ${since}. It drops slowly as fitness builds.`;
+  if (m.k === 'hrv') return dlt >= 1 ? `Up ${r(dlt)} ms since ${since}: you recover better than you used to.` : dlt <= -1 ? `Down ${r(dlt)} ms since ${since}. You may be more tired than you feel.` : `Steady since ${since}.`;
+  if (m.k === 'sleep') {
+    const box = new Set(D.hist.filter((h) => h.sport === 'boxing').map((h) => ymd(addDays(parse(h.date), 1))));
+    const after = D.days.filter((d) => box.has(d.date)).map((d) => d.sleep), other = D.days.filter((d) => !box.has(d.date)).map((d) => d.sleep);
+    const gap = avg(other) - avg(after);
+    if (after.length > 3 && gap >= .2) return `You sleep ${Math.round(gap * 60)} min less after boxing nights. Winding down earlier on class days would help most.`;
+    return dlt >= .2 ? 'Sleeping more than two months ago. Keep it.' : 'Pretty steady. 7 h or more is where recovery gets easy.';
+  }
+  if (m.k === 'vo2') return dlt >= 1 ? `Up ${r(dlt)} since ${since}: pool and boxing are working.` : 'Flat for now. Longer steady swims are what moves it.';
+  if (m.k === 'load') { const [a, b] = metric('load', addDays(TODAY, -6), TODAY); const rel = (a - b) / (b || 1); return rel > .3 ? 'Well above your normal week. Fine once; keep next week normal.' : rel < -.2 ? 'A light week. Fine if planned, otherwise fit in one more session.' : 'Right around your normal week.'; }
+  if (m.k === 'bb') return dlt >= 3 ? 'You wake up with more energy than two months ago.' : dlt <= -3 ? 'Waking up with less energy lately. Look at sleep first.' : 'About the same as usual.';
+  return dlt <= -2 ? 'Calmer days than two months ago.' : dlt >= 2 ? 'More stressful days lately. Easy sessions help more than hard ones now.' : 'About the same as usual.';
+}
+function spark(vals) {
+  vals = vals.filter((v) => v != null);
+  if (vals.length < 2) return '<div style="height:12px"></div>';
+  const lo = Math.min(...vals), hi = Math.max(...vals), n = vals.length;
+  const pts = vals.map((v, i) => `${(i / (n - 1) * 100).toFixed(1)},${(26 - (hi === lo ? .5 : (v - lo) / (hi - lo)) * 22).toFixed(1)}`).join(' ');
+  const last = pts.split(' ').pop().split(',');
+  return `<svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/><line x1="0" x2="100" y1="29.5" y2="29.5" stroke="#A8A4AF" vector-effect="non-scaling-stroke"/><circle cx="${last[0]}" cy="${last[1]}" r="2.4" fill="currentColor"/></svg>`;
+}
+function readiness() {
+  const y = addDays(TODAY, -1), wk = addDays(TODAY, -7);
+  const t = D.days.filter((d) => d.date >= ymd(y) && d.hrv != null && d.rhr != null).pop();
+  if (!t) return { score: 0, label: 'No watch data for last night yet', detail: 'It comes in with the 06:00 sync, once your watch has synced to Garmin Connect.' };
+  if (t.sleep == null) t.sleep = 0;
+  const hrv = avg(dayVals('hrv', wk, addDays(parse(t.date), -1))) || t.hrv, rhr = avg(dayVals('rhr', wk, addDays(parse(t.date), -1))) || t.rhr;
+  const why = [], ok = [];
+  (t.hrv >= hrv * .95 ? ok : why).push(t.hrv >= hrv * .95 ? `HRV ${t.hrv} ms, normal for you` : `HRV ${t.hrv} ms, below your week (${Math.round(hrv)})`);
+  (t.rhr <= rhr + 2 ? ok : why).push(t.rhr <= rhr + 2 ? `resting HR ${t.rhr}` : `resting HR ${t.rhr}, higher than usual`);
+  (t.sleep >= 6.5 ? ok : why).push(t.sleep >= 6.5 ? `${t.sleep} h sleep` : `only ${t.sleep} h sleep`);
+  const score = ok.length;
+  return { score, label: score === 3 ? 'Ready to train' : score === 2 ? 'Train, but keep it easy' : 'Take it easy today', detail: (why.length ? why : ok).join(' · ') };
+}
+
+/* ---------- plan ---------- */
+const DRILLS = {
+  side: { name: 'Side kick', b: 0, cue: "On your side, bottom arm forward. Roll to breathe, don't lift your head." },
+  catchup: { name: 'Catch-up', b: 0, cue: 'One hand waits in front until the other one arrives.' },
+  b3: { name: 'Breathe every 3', b: 0, cue: 'Breathe out fully underwater, so above it you only breathe in.' },
+  back: { name: 'Kick on your back', b: 1, cue: 'Arms by your sides, small fast kicks from the hips.' },
+  glide: { name: 'Superman glide', b: 1, cue: 'Push off, arms forward, float face down as long as you can.' },
+  board: { name: 'Kick with a board', b: 1, cue: "Board at arm's length, kick from the hips, ankles loose." },
+  drag: { name: 'Fingertip drag', b: 2, cue: 'Drag your fingertips along the water as the arm comes forward.' },
+  scull: { name: 'Front sculling', b: 2, cue: 'Arms forward, small figure-of-eight with the hands. Feel the water.' }
+};
+const BLOCKS = [
+  { name: 'Breathing', drills: ['side', 'catchup', 'b3'], main: () => ({ reps: 6, d: 50, rest: 30, cue: 'Breathe every 3. Out of breath? One length breathing every 2, then back to 3.' }) },
+  { name: 'Body position', drills: ['back', 'glide', 'side'], main: () => ({ reps: 5, d: 75, rest: 30, cue: 'Press your chest down so your hips come up. Eyes on the pool floor.' }) },
+  { name: 'Catch', drills: ['drag', 'scull', 'catchup'], main: () => ({ reps: 8, d: 50, rest: 25, cue: 'Reach long, then pull back under your body, not out to the side.' }) },
+  { name: 'Distance', drills: ['catchup', 'b3', 'back'], main: (ns) => ({ reps: 1, d: Math.min(1000, Math.round((ns + 50) / 25) * 25), rest: 0, cue: 'One long swim, steady and boring. Finish feeling you could do one more length.' }) }
+];
+const WHY = [
+  (ns) => ns ? `You can swim ${ns} m non-stop, but run out of breath when you push. Breathing comes first; everything else gets easier after it.` : 'Breathing comes first; everything else in the water gets easier after it.',
+  () => 'Breathing is sorted. Now get flatter in the water, so each length costs less effort.',
+  () => 'Your body position is in place. Now make each stroke move more water.',
+  (ns) => `Time to stretch it: today's main set goes past your ${ns} m non-stop.`
+];
+function blockAt(date) {
+  const n = pools().filter((h) => h.date < date).length;
+  return { idx: Math.floor(n / 6) % 4, wk: Math.floor((n % 6) / 2) + 1 };
+}
+const recentPain = () => S.prefs.painEase && D.hist.some((h) => h.logged && h.pain && h.pain !== 'no' && h.date >= ymd(addDays(TODAY, -10)));
+function poolSession(item) {
+  const b = blockAt(item.date), B = BLOCKS[b.idx], ns = nonstopNow();
+  let drills = B.drills.slice(), m = B.main(ns), warm = 200;
+  if (item.adjusted) { drills = ['side', 'back', 'board']; m = Object.assign({}, m, { reps: Math.max(Math.min(m.reps, 3), m.reps - 2) }); }
+  if (item.lighter) { warm = 150; m = Object.assign({}, m, m.reps === 1 ? { d: Math.round(m.d * .7 / 25) * 25 } : { reps: Math.max(2, Math.round(m.reps * .7)) }); }
+  const total = warm + 300 + m.reps * m.d + 100;
+  return { b, B, drills, m, warm, total, min: Math.round(total / 20), why: WHY[b.idx](ns) };
+}
+function buildPlan() {
+  const p = S.prefs, mon = monday(TODAY), nextMon = addDays(mon, 7);
+  const order = ['pool', 'boxing', 'run', 'cali'].filter((s) => p.sports[s]);
+  const tdays = p.days.map((on, i) => on ? i : -1).filter((i) => i >= 0);
+  const sportFor = (k) => order.length ? order[k % order.length] : null;
+  const thisW = [], nextW = [], used = new Set(tdays);
+  tdays.forEach((di, k) => {
+    const sp = sportFor(k), d = addDays(mon, di);
+    if (!sp) return;
+    if (d < TODAY) {
+      if (inRange(d, d).length) return;
+      let moved = null;
+      if (p.move) for (let j = dow(TODAY); j < 7; j++) if (!used.has(j)) { moved = j; used.add(j); break; }
+      if (moved !== null) thisW.push({ sport: sp, date: ymd(addDays(mon, moved)), tag: 'Moved', note: 'Missed on ' + DAYNAME[di] + ', moved here' });
+      else thisW.push({ sport: sp, date: ymd(d), tag: 'Missed' });
+    } else thisW.push({ sport: sp, date: ymd(d), tag: '' });
+  });
+  thisW.sort((a, b) => a.date < b.date ? -1 : 1);
+  tdays.forEach((di, k) => { const sp = sportFor(k); if (sp) nextW.push({ sport: sp, date: ymd(addDays(nextMon, di)), tag: '' }); });
+  const lightThis = p.deload && isoWeek(mon) % 4 === 0, lightNext = p.deload && isoWeek(nextMon) % 4 === 0;
+  let pain = recentPain() ? 2 : 0;
+  const all = [...thisW, ...nextW];
+  all.forEach((it, i) => {
+    it.id = 'p' + i;
+    it.lighter = it.date >= ymd(nextMon) ? lightNext : lightThis;
+    if (it.sport === 'pool' && it.tag !== 'Missed' && pain > 0) { it.adjusted = true; pain--; if (!it.tag) it.tag = 'Adjusted'; }
+    if (it.lighter && !it.tag) it.tag = 'Lighter';
+  });
+  const first = thisW.find((x) => x.tag !== 'Missed' && x.date >= ymd(TODAY));
+  if (first && !first.tag) first.tag = 'Next';
+  return { thisW, nextW, lightNext, lightThis, all };
+}
+const planLabel = (it) => it.sport === 'pool' ? { t: 'Pool · ' + poolSession(it).B.name, d: `${poolSession(it).min} min · ${poolSession(it).total} m · tap for the full session` } : ({ boxing: { t: 'Boxing class', d: 'With your coach · log it after' }, run: { t: 'Run', d: '30 min easy' }, cali: { t: 'Calisthenics', d: '30 min at home' } }[it.sport]);
+function consistency() {
+  const from = addDays(monday(TODAY), -84), to = addDays(monday(TODAY), -1);
+  const rates = [];
+  for (let i = 0; i < 7; i++) {
+    const n = inRange(from, to).filter((h) => dow(parse(h.date)) === i);
+    if (!n.length) continue;
+    rates.push({ i, sport: n[0].sport, rate: n.length / 12 });
+  }
+  if (rates.length < 2) return null;
+  rates.sort((a, b) => b.rate - a.rate);
+  const best = rates[0], worst = rates[rates.length - 1];
+  const what = (r) => r.sport === 'pool' ? 'swims' : 'classes';
+  return `In the last 12 weeks you made ${pct(clamp(best.rate, 0, 1))} of ${DAYNAME[best.i]} ${what(best)} but only ${pct(worst.rate)} of ${DAYNAME[worst.i]} ${what(worst)}.` + (worst.rate < .75 ? ` If ${DAYNAME[worst.i]} keeps slipping, move that session to a day that suits you better in Settings.` : ' Very steady, keep it up.');
+}
+
+/* ---------- goals & records ---------- */
+function defaultGoals() {
+  const f = (n) => ymd(addDays(TODAY, n));
+  return [
+    { id: 'g1', type: 'nonstop', name: 'Swim 1 km non-stop', target: 1000, by: f(110) },
+    { id: 'g2', type: 'fast100', name: '100 m freestyle under 2:15', target: 135, by: f(50) },
+    { id: 'g3', type: 'boxing2', name: 'Boxing 2× a week, 8 weeks', target: 8, by: f(56) }
+  ];
+}
+function goalState(g) {
+  const weeks = (n) => addDays(TODAY, Math.max(0, Math.ceil(n)) * 7);
+  const by = parse(g.by), wleft = Math.max(1, (by - TODAY) / 864e5 / 7);
+  if (g.type === 'nonstop' && !nonstopNow()) return { now: '0', of: g.target + ' m', pct: 0, real: null, rate: null, tip: 'After a pool session, log your longest swim without stopping and this fills in.' };
+  if (g.type === 'fast100' && fastNow() === 999) return { now: '–', of: mmss(g.target), pct: 0, real: null, rate: null, tip: 'Shows up after a pool swim where your watch records a 100 m stretch.' };
+  if (g.type === 'nonstop') {
+    const now = nonstopNow(), past = Math.max(25, ...pools().filter((h) => h.date <= ymd(addDays(TODAY, -56))).map((h) => h.nonstop || 0));
+    const rate = Math.max(1, (now - past) / 8), real = weeks((g.target - now) / rate), need = Math.round((g.target - now) / wleft);
+    return { now: now + '', of: g.target + ' m', pct: now / g.target, real, rate: `about ${Math.round(rate)} m a week`, tip: real <= by ? 'On pace. The distance block is where the big jump comes, so keep showing up.' : `To make your date you need about ${need} m a week, you're at ${Math.round(rate)}. Adding 50 m to each main set closes most of the gap.` };
+  }
+  if (g.type === 'fast100') {
+    const now = fastNow(), first = pools()[0]?.fast100 || now, old = Math.min(999, ...pools().filter((h) => h.date <= ymd(addDays(TODAY, -56))).map((h) => h.fast100));
+    const rate = Math.max(.3, (old - now) / 8), real = weeks(Math.max(0, now - g.target) / rate);
+    return { now: mmss(now), of: mmss(g.target), pct: clamp((first - now) / Math.max(1, first - g.target), 0, 1), real, rate: `about ${rate.toFixed(1)} s faster a week`, tip: real <= by ? 'On pace. Speed mostly comes from the catch block, still ahead.' : 'Speed comes from the catch block, still ahead. Expect a jump there rather than now.' };
+  }
+  if (g.type === 'boxing2') {
+    const now = boxingStreak(2), real = weeks(g.target - now);
+    if (now >= g.target) return { now: now + '', of: g.target + ' weeks', pct: 1, real: TODAY, rate: null, tip: 'Done. Keep the streak going, or set a bigger goal.' };
+    return { now: now + '', of: g.target + ' weeks', pct: now / g.target, real, rate: null, tip: now ? `${now} week${now > 1 ? 's' : ''} in a row with 2 classes. Missing one week resets it.` : 'Start with this week: two classes and the streak begins.' };
+  }
+  return { now: g.now + '', of: g.target + ' ' + (g.unit || ''), pct: clamp((g.now - (g.start ?? 0)) / Math.max(1e-9, g.target - (g.start ?? 0)), 0, 1), real: null, tip: 'Log progress for 2 weeks and a realistic date appears here.' };
+}
+function records() {
+  const P = pools(), B = D.hist.filter((h) => h.sport === 'boxing');
+  const best = (arr, k, low) => arr.filter((h) => h[k]).reduce((a, h) => !a || (low ? h[k] < a[k] : h[k] > a[k]) ? h : a, null);
+  const r = [];
+  const ns = best(P, 'nonstop'), f = best(P, 'fast100', true), ln = best(P, 'dist'), rd = best(B, 'rounds');
+  if (ns) r.push({ what: 'Longest swim non-stop', value: ns.nonstop + ' m', date: ns.date });
+  if (f) r.push({ what: 'Fastest 100 m', value: mmss(f.fast100), date: f.date });
+  if (ln) r.push({ what: 'Longest pool session', value: ln.dist + ' m', date: ln.date });
+  if (rd) r.push({ what: 'Most rounds sparred', value: rd.rounds + '', date: rd.date });
+  r.push({ what: 'Boxing streak', value: boxingStreak(1) + ' weeks', date: null });
+  return r;
+}
+
+/* ---------- coach (rule-based stand-in for Claude) ---------- */
+function coachFor(s) {
+  const pain = s.pain && s.pain !== 'no';
+  if (s.sport === 'boxing') {
+    const fb = (s.feedback || '').trim();
+    return {
+      when: 'Before next class',
+      technique: fb ? `Your coach said "${fb}". Shadowbox 3 × 2 min at home and think only about that.` : 'Ask your coach for one thing to fix next class; it will show up here as homework.',
+      intensity: pain ? `You logged ${s.where || 'some'} pain, so your next 2 pool sessions are kick-heavy.` : s.feel <= 2 ? 'Rough session. Keep the next pool session easy and get to bed early.' : (s.rounds >= 4 ? 'A lot of sparring for one class. Keep the next day easy.' : 'Felt fine. The plan stays as it is.')
+    };
+  }
+  const tried = (s.tried || '').trim();
+  return {
+    when: 'Next pool session',
+    technique: s.result === 'worked' ? (tried ? `"${tried}" worked. Keep it in the main set every time now.` : 'It worked. Next session keeps the same drills one more time.') : s.result === 'partly' ? `${tried ? `"${tried}" partly worked. ` : ''}Do 2 more lengths of the first drill before the main set.` : 'Go back a step: slower, with 10 s more rest between lengths.',
+    intensity: pain ? 'Pain logged, so next sessions swap pull-heavy drills for kicking.' : s.planned === 'no' ? 'Session cut short. Next time starts from the same main set.' : s.feel >= 4 ? 'Felt good: 2 more lengths in the main set next time.' : s.feel <= 2 ? 'Felt hard: 2 fewer lengths and 10 s more rest next time.' : 'About right. Same distance next time.'
+  };
+}
+
+/* ---------- views ---------- */
+const seg = (act, list, cur) => `<div class="seg" style="--n:${list.length}">${list.map(([v, l]) => `<button type="button" class="btn${v === cur ? ' on' : ''}" aria-pressed="${v === cur}" data-act="${act}" data-v="${esc(v)}">${esc(l)}</button>`).join('')}</div>`;
+const sw = (path, on, label) => `<div class="row" style="align-items:center"><span class="grow">${esc(label)}</span><button type="button" class="sw" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" data-act="tog" data-k="${path}"><span></span></button></div>`;
+const sec = (title, right = '') => `<div class="sec"><h2>${title}</h2>${right ? `<span class="lab">${right}</span>` : ''}</div>`;
+
+function vOverview() {
+  const from = addDays(TODAY, -6), mon = monday(TODAY), lastMon = reviewMon(), I = freshInsights();
+  const shown = METRICS.filter((m) => S.prefs.metrics[m.k] && hasData(m.k));
+  const rows = shown.map((m) => { const [a, b] = metric(m.k, from, TODAY); return { m, a, b, v: verdict(m, a, b), rel: (a - b) / (b || 1) }; });
+  const scored = rows.filter((r) => r.m.better);
+  const good = scored.filter((r) => r.rel * r.m.better > .02), bad = scored.filter((r) => r.rel * r.m.better < -.02).sort((x, y) => x.rel * x.m.better - y.rel * y.m.better);
+  const load = rows.find((r) => r.m.k === 'load');
+  let line = good.length >= bad.length ? 'You are recovering well' : 'Recovery is lagging a bit';
+  line += load ? (load.rel > .05 ? ' while training more than usual.' : load.rel < -.05 ? ' and training less than usual.' : ' and training at your normal level.') : '.';
+  if (bad[0]) line += ` ${bad[0].m.name} is the weak spot this week.`;
+  if (!rows.length) line = 'Not enough watch data yet to sum up your week.';
+  if (I && I.weekLine) line = I.weekLine;
+  const P = buildPlan(), today = P.thisW.find((x) => x.date === ymd(TODAY) && x.tag !== 'Missed'), next = P.all.find((x) => x.date > ymd(TODAY) && x.tag !== 'Missed');
+  const rd = readiness(), done = inRange(mon, TODAY).length;
+  const todayTitle = today ? planLabel(today).t : 'Rest day';
+  const todayBtn = today && today.sport === 'pool' ? `<button type="button" class="btn fill wide" data-act="openPool" data-id="${today.id}">Open today's session</button>` : today && today.sport === 'boxing' ? `<button type="button" class="btn wide" data-act="logBoxing">Log after class</button>` : '';
+  return `<div class="head"><div><h1 class="big">Overview</h1><div class="sub">${DAYNAME[dow(TODAY)]} ${dm(TODAY)} · week ${isoWeek(TODAY)}</div></div>
+<a href="#prefs" aria-label="Settings" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;margin-right:-10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a></div>
+<p class="d" style="margin:10px 0 0;display:flex;gap:6px;align-items:center">${SPARK}<span>${live() ? 'marks text Claude writes.' + (D.ai ? '' : ' AI is off until you add your Mistral key.') : 'marks text Claude writes. Demo: random data, simple rules for now.'}</span></p>
+${loading ? '<p class="panel" style="margin-top:16px">Loading your data…</p>' : ''}${live() && !D.hist.length && !D.days.length && !loading ? '<p class="panel" style="margin-top:16px">Connected. Nothing from Garmin yet: it arrives after the first sync. You can run one from Settings.</p>' : ''}
+<section class="hero" aria-label="Today"><div class="top"><span class="lab">Today</span><span class="lab">${done >= S.prefs.sessions ? `${done} sessions · week met ✓` : `${done} of ${S.prefs.sessions} sessions this week`}</span></div>
+<div class="body"><div class="num" style="font-size:30px;line-height:1.05;text-transform:uppercase">${esc(todayTitle)}</div>
+<div class="t" style="margin-top:10px">${rd.label}</div><div class="d">${esc(rd.detail)}</div>
+${!today && next ? `<div class="d" style="margin-top:8px">Next: ${esc(planLabel(next).t)}, ${DAYNAME[dow(parse(next.date))]}.</div>` : ''}${todayBtn}</div></section>
+<section class="panel">${aiHead('This week')}<p style="margin:0">${esc(line)}</p></section>
+${S.prefs.review ? `<a href="#review" class="row" style="border:1.5px solid var(--ink);padding:0 14px;min-height:52px;align-items:center;margin-top:12px"><span class="grow t">Week ${isoWeek(lastMon)} review</span><span class="lab">${weekMet(lastMon) ? 'Goal met ✓' : 'Not met'} ›</span></a>` : ''}
+${sec('Your body', 'last 7 days vs your normal')}
+${rows.length ? rows.map((r) => `<div class="met"><div class="mh"><span class="t">${esc(r.m.name)}</span><span><span class="num" style="font-size:26px">${r.a.toFixed(r.m.dec)}</span>${r.m.unit ? ` <span class="d">${r.m.unit}</span>` : ''}</span></div>
+<div class="mr"><span class="d">${esc(r.m.desc)}</span><span class="lab" style="white-space:nowrap;padding-top:2px">${r.v}</span></div>
+${spark(weekly(r.m.k, 12))}<div class="lab m" style="display:flex;justify-content:space-between;font-size:10px;margin:-4px 0 10px"><span>12 weeks ago</span><span>normal ${r.b.toFixed(r.m.dec)}</span><span>now</span></div>
+${ai((I && I.metrics && I.metrics[r.m.k]) || metricInsight(r.m), '')}</div>`).join('') : '<p class="d">No metrics switched on. Pick some in Settings.</p>'}`;
+}
+
+function vTraining() {
+  const mon0 = D.start, wk = [], cells = [], months = [];
+  let met = 0, past = 0, lastM = -1;
+  for (let w = 0; w < 20; w++) {
+    const m = addDays(mon0, w * 7);
+    if (m.getMonth() !== lastM && (w > 0 || addDays(m, 14).getMonth() === m.getMonth())) { months.push(`<span class="mo" style="grid-column:${w + 2}">${MON[m.getMonth()]}</span>`); lastM = m.getMonth(); }
+    const cur = w === 19, ok = !cur && weekMet(m);
+    if (!cur) { past++; if (ok) met++; }
+    wk.push(`<span class="w${ok ? ' y' : ''}${cur ? ' now' : ''}" style="grid-column:${w + 2};grid-row:9"></span>`);
+    for (let d = 0; d < 7; d++) {
+      const day = addDays(m, d), ss = inRange(day, day);
+      let c = 'c';
+      if (day > TODAY) c += ' f';
+      else if (ss.some((s) => s.sport === 'boxing' || s.load >= 80)) c += ' h';
+      else if (ss.length) c += ' e dots';
+      if (+day === +TODAY) c += ' t';
+      cells.push(`<span class="${c}" style="grid-column:${w + 2};grid-row:${d + 2}"></span>`);
+    }
+  }
+  const I = freshInsights(), P = buildPlan(), cons = (I && I.consistency) || consistency();
+  const row = (it) => {
+    const d = parse(it.date), L = planLabel(it);
+    const tag = it.tag ? `<span class="tag${it.tag === 'Next' ? ' inv' : ''}">${it.tag}</span>` : '';
+    const inner = `<span class="day lab">${short(d)}</span><span class="grow"><span class="t" style="display:block">${esc(L.t)}</span><span class="d" style="display:block">${esc(it.note || L.d)}</span></span>${tag}`;
+    if (it.sport === 'pool') return `<button type="button" class="row" data-act="openPool" data-id="${it.id}">${inner}</button>`;
+    if (it.sport === 'boxing') return `<button type="button" class="row" data-act="logBoxing">${inner}</button>`;
+    return `<div class="row">${inner}</div>`;
+  };
+  const rest = (list, mon) => { const on = new Set(list.map((x) => dow(parse(x.date)))); const r = DOW.filter((_, i) => !on.has(i) && addDays(mon, i) >= TODAY); return r.length ? `<p class="d" style="margin:12px 0 0">Rest days: ${r.join(', ')}</p>` : ''; };
+  return `<div class="head"><div><h1 class="big">Training</h1><div class="sub">Your weeks and what's next</div></div><a href="#drills" class="lab" style="padding:12px 0">Drills ›</a></div>
+${sec('Last 20 weeks', `${met} of ${past} weeks met`)}
+<section aria-label="Training days, last 20 weeks"><div class="gh">${months.join('')}
+<span class="l" style="grid-row:2;grid-column:1">M</span><span class="l" style="grid-row:4;grid-column:1">W</span><span class="l" style="grid-row:6;grid-column:1">F</span><span class="l" style="grid-row:8;grid-column:1">S</span>
+${cells.join('')}<span class="l" style="grid-row:9;grid-column:1">✓</span>${wk.join('')}</div>
+<div class="legend lab"><span><i style="background:var(--ink)"></i>Hard</span><span><i class="dots"></i>Easy</span><span><i style="height:5px;background:var(--ink)"></i>Week met</span></div></section>
+${cons ? `<section class="panel">${aiHead()}<p style="margin:0">${esc(cons)}</p></section>` : ''}
+${sec('Rest of this week', P.lightThis ? 'Lighter week' : '')}
+${P.thisW.filter((x) => x.date >= ymd(TODAY) || x.tag === 'Missed').map(row).join('') || '<p class="d">Nothing left this week. Enjoy the rest.</p>'}${rest(P.thisW, monday(TODAY))}
+${sec('Next week', P.lightNext ? 'Lighter week' : '')}
+${P.nextW.map(row).join('') || '<p class="d">No training days set. Pick them in Settings.</p>'}
+${P.lightNext ? `<div style="margin-top:12px">${ai('Every 4th week is lighter, about a third less, so the work can sink in.')}</div>` : ''}
+${S.notes.length ? `${sec('Added from your logs')}${S.notes.slice(-4).reverse().map((n) => `<div class="row">${ai(n, 'grow')}</div>`).join('')}` : ''}`;
+}
+
+function vPool() {
+  const P = buildPlan();
+  const it = P.all.find((x) => x.id === ui.poolId) || P.all.find((x) => x.sport === 'pool' && x.date >= ymd(TODAY));
+  if (!it) return `<a href="#training" class="back lab">‹ Training</a><h1 class="big">Pool</h1><p class="d">No pool sessions planned. Switch pool on and pick days in Settings.</p>`;
+  const s = poolSession(it), d = parse(it.date);
+  const goal = (S.goals || []).find((g) => g.type === 'nonstop');
+  const last = pools().filter((h) => h.logged && h.feel).pop();
+  const lastLine = last ? `Last time (${dm(parse(last.date))}) felt ${last.feel}/5${last.tried ? `; you tried "${last.tried}" and it ${last.result === 'worked' ? 'worked' : last.result === 'partly' ? 'partly worked' : "didn't work yet"}` : ''}.` : '';
+  const set = (n, title, dist, body) => `<section class="set"><div class="sh"><b>${n}. ${title}</b><span class="lab">${dist} m</span></div>${body}</section>`;
+  const rep = (t, r, cue) => `<div class="rep"><div class="rh"><span class="t">${t}</span><span class="lab m">${r}</span></div>${cue ? `<div class="d" style="margin-top:2px">${cue}</div>` : ''}</div>`;
+  return `<a href="#training" class="back lab">‹ Training</a>
+<div class="lab m">${DAYNAME[dow(d)]} ${dm(d)} · Pool</div>
+<h1 class="big" style="margin-top:4px">${s.B.name}</h1>
+<div class="t" style="margin-top:8px">${s.min} min · ${s.total} m · ${s.total / 25} lengths of 25 m</div>
+<div style="display:flex;justify-content:space-between;margin-top:24px" class="lab"><span>Technique block ${s.b.idx + 1} of 4</span><span class="m">week ${s.b.wk} of 3</span></div>
+<div class="blocks">${BLOCKS.map((_, i) => `<span class="${i <= s.b.idx ? 'y' : ''}"></span>`).join('')}</div>
+<div class="blabels">${BLOCKS.map((b, i) => `<span style="${i === s.b.idx ? 'color:var(--ink)' : ''}">${b.name}</span>`).join('')}</div>
+<section class="panel">${aiHead('Why this session')}<p style="margin:0">${esc(s.why)}${goal ? ' It builds toward: ' + esc(goal.name.toLowerCase()) + '.' : ''}</p>${lastLine ? `<p class="d" style="margin:8px 0 0">${esc(lastLine)}</p>` : ''}
+${it.adjusted ? `<p style="margin:10px 0 0"><span class="tag inv">Adjusted</span> More kicking and fewer pull-heavy lengths, because you logged pain recently.</p>` : ''}
+${it.lighter ? `<p style="margin:10px 0 0"><span class="tag">Lighter</span> Lighter week: shorter warm-up and main set.</p>` : ''}</section>
+${set(1, 'Warm-up', s.warm, rep(`${s.warm / 50} × 50 m easy`, '20 s rest', 'Any stroke. Just get loose.'))}
+${set(2, 'Technique drills', 300, s.drills.map((k) => rep(`4 × 25 m ${DRILLS[k].name.toLowerCase()}`, '20 s rest', DRILLS[k].cue)).join(''))}
+${set(3, 'Main set', s.m.reps * s.m.d, rep(s.m.reps === 1 ? `${s.m.d} m freestyle non-stop` : `${s.m.reps} × ${s.m.d} m freestyle`, s.m.rest ? `${s.m.rest} s rest` : '', s.m.cue))}
+${set(4, 'Easy finish', 100, rep('100 m backstroke', '', 'Relaxed, long strokes.'))}
+<p class="d" style="margin:18px 0 0">Rest longer if you need to. Doing the drills well matters more than the clock.</p>
+<div class="seg" style="--n:2;margin-top:18px"><a href="#drills" class="btn">Drill library</a><button type="button" class="btn fill" data-act="logPool">Log this session</button></div>`;
+}
+
+function latestUnlogged(sp) { return D.hist.filter((h) => h.sport === sp && !h.logged).pop(); }
+function vLog() {
+  const sp = ui.logSport, f = ui.form, s = latestUnlogged(sp);
+  const savedS = ui.saved && D.hist.find((h) => h.id === ui.saved);
+  const head = s ? `<div class="t">${DAYNAME[dow(parse(s.date))]} ${dm(parse(s.date))} · ${sp === 'pool' ? 'Pool' : 'Boxing class'}</div><div class="d">${sp === 'pool' ? `${s.dist} m · ${s.min} min` : `${s.min} min`} · avg heart rate ${s.hr} · from Garmin</div>`
+    : `<div class="t">Today · ${sp === 'pool' ? 'Pool' : 'Boxing class'}</div><div class="d">No new session from Garmin yet, so this logs one for today.</div>`;
+  const boxing = `<label class="q" for="taught">What did your coach work on?</label><textarea id="taught" class="fld" data-f="taught" placeholder="e.g. slipping the jab, pivot after the hook">${esc(f.taught)}</textarea>
+<label class="q" for="fb">Your coach's feedback to you</label><input id="fb" class="fld" type="text" data-f="feedback" value="${esc(f.feedback)}" placeholder="e.g. right hand drops when I jab">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-top:26px"><span class="t">Rounds sparred</span><div class="step"><button type="button" class="btn" aria-label="Fewer rounds" data-act="rounds" data-v="-1">−</button><span class="num" style="font-size:26px;width:28px;text-align:center">${f.rounds}</span><button type="button" class="btn" aria-label="More rounds" data-act="rounds" data-v="1">+</button></div></div>`;
+  const pool = `<span class="q">Did you do the planned session?</span>${seg('f-planned', [['yes', 'Yes'], ['partly', 'Partly'], ['no', 'No']], f.planned)}
+<label class="q" for="tried">What did you try?</label><input id="tried" class="fld" type="text" data-f="tried" value="${esc(f.tried)}" placeholder="e.g. breathing every 3 strokes">
+<span class="q">Did it work?</span>${seg('f-result', [['worked', 'Worked'], ['partly', 'Partly'], ['no', "Didn't"]], f.result)}
+<label class="q" for="ns">Longest swim without stopping today (m)</label><input id="ns" class="fld" type="number" inputmode="numeric" data-f="nonstop" value="${esc(f.nonstop !== '' ? f.nonstop : (s && s.nonstop) || '')}" placeholder="e.g. 200">
+<p class="d" style="margin:6px 0 0">Filled in from your watch when it can tell. Fix it if it's wrong.</p>`;
+  const card = savedS ? (() => { const c = savedS.advice || coachFor(savedS); return `<section class="panel" style="margin-top:28px">${aiHead('Claude suggests · ' + c.when)}
+<div class="lab m">Technique</div><p style="margin:2px 0 0">${esc(c.technique)}</p>
+<div class="lab m" style="margin-top:14px">Intensity</div><p style="margin:2px 0 0">${esc(c.intensity)}</p>
+<div class="seg" style="--n:2;margin-top:16px"><button type="button" class="btn fill" data-act="addNote">Add to plan</button><button type="button" class="btn" data-act="dismiss">Not now</button></div>
+${live() && savedS.adviceSource !== 'mistral' ? '<p class="d" style="margin:10px 0 0">Simple rules this time: Claude was unavailable.</p>' : ''}</section>`; })() : '';
+  return `<h1 class="big">Log</h1><div class="sub">Right after your session, about 30 seconds</div>
+<div style="margin-top:22px">${seg('sport', [['boxing', 'Boxing'], ['pool', 'Pool']], sp)}</div>
+<div style="border-top:2px solid var(--ink);border-bottom:1px solid var(--rule);padding:12px 0;margin-top:18px">${head}</div>
+<span class="q">How did you feel?</span>${seg('f-feel', [1, 2, 3, 4, 5].map((n) => [String(n), String(n)]), String(f.feel))}
+<div class="lab m" style="display:flex;justify-content:space-between;margin-top:6px"><span>Awful</span><span>Great</span></div>
+${sp === 'boxing' ? boxing : pool}
+<span class="q">Any pain?</span>${seg('f-pain', [['no', 'No'], ['bit', 'A bit'], ['yes', 'Yes']], f.pain)}
+${f.pain !== 'no' ? `<div class="chips">${['shoulder', 'wrist', 'knee', 'back', 'other'].map((w) => `<button type="button" class="btn${f.where === w ? ' on' : ''}" aria-pressed="${f.where === w}" data-act="f-where" data-v="${w}">${w}</button>`).join('')}</div><p class="d" style="margin:10px 0 0">Your next 2 pool sessions go easier on it. If it lasts more than a week, see a physio.</p>` : ''}
+<button type="button" class="btn fill wide" style="margin-top:28px" data-act="saveLog"${ui.thinking ? ' disabled' : ''}>${ui.thinking ? 'Saving…' : 'Save'}</button>
+${ui.thinking ? `<section class="panel" style="margin-top:28px">${aiHead('Claude is reading your session…')}<p class="d" style="margin:0">This takes a few seconds.</p></section>` : card}`;
+}
+
+function vGoals() {
+  const gs = S.goals.map((g) => ({ g, st: goalState(g) }));
+  const on = gs.filter((x) => x.st.real && x.st.real <= parse(x.g.by)).length;
+  const form = ui.addGoal ? `<form id="goalForm" class="panel"><div class="t">New goal</div>
+<label class="q" for="gn">What do you want to do?</label><input id="gn" class="fld" required placeholder="e.g. 20 push-ups in a row">
+<div class="seg" style="--n:3"><div><label class="q" for="gnow">Now</label><input id="gnow" class="fld" type="number" inputmode="decimal" required></div><div><label class="q" for="gt">Target</label><input id="gt" class="fld" type="number" inputmode="decimal" required></div><div><label class="q" for="gu">Unit</label><input id="gu" class="fld" placeholder="reps"></div></div>
+<label class="q" for="gby">By when?</label><input id="gby" class="fld" type="date" required value="${ymd(addDays(TODAY, 60))}">
+<div class="seg" style="--n:2;margin-top:18px"><button class="btn fill" type="submit">Add goal</button><button class="btn" type="button" data-act="cancelGoal">Cancel</button></div></form>` : `<button type="button" class="btn wide" data-act="newGoal">+ New goal</button>`;
+  return `<h1 class="big">Goals</h1><div class="sub">${gs.length} goals · ${on} on track</div>
+${gs.map(({ g, st }) => {
+    const ok = st.real && st.real <= parse(g.by);
+    return `<section style="margin-top:34px"><div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding-bottom:8px;border-bottom:2px solid var(--ink)"><h2 style="margin:0;font-size:17px;font-weight:800">${esc(g.name)}</h2><span class="tag${ok ? ' inv' : ''}">${st.real ? (ok ? 'On track' : 'Behind') : 'New'}</span></div>
+<div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:12px"><span><span class="num" style="font-size:34px">${esc(st.now)}</span> <span class="d">of ${esc(st.of)}</span></span><span class="lab">${Math.round(st.pct * 100)}%</span></div>
+<div class="bar dots" role="img" aria-label="${Math.round(st.pct * 100)}% done"><span style="width:${clamp(st.pct, 0, 1) * 100}%"></span></div>
+<div class="d" style="margin-top:10px">${st.real ? `You set <b style="color:var(--ink)">${dmy(parse(g.by))}</b>. ${(st.real - TODAY) / 864e5 > 730 ? 'At your current pace it is more than 2 years away' : `Realistic at your pace: <b style="color:var(--ink)">${dmy(st.real)}</b>`}${st.rate ? `, ${st.rate}` : ''}.` : `You set ${dmy(parse(g.by))}.`}</div>
+<div style="margin-top:10px">${ai((freshInsights() && freshInsights().goalTips && freshInsights().goalTips[g.id]) || st.tip, '')}</div>
+${g.type ? '' : `<button type="button" class="btn" style="min-height:36px;margin-top:10px;font-size:12px;border-width:1px" data-act="delGoal" data-id="${g.id}">Remove goal</button>`}</section>`;
+  }).join('')}${form}
+${sec('Personal records')}
+${records().map((r) => `<div class="row" style="align-items:baseline"><span class="grow">${r.what}</span><span class="t">${r.value}</span><span class="lab m" style="width:56px;text-align:right">${r.date ? dm(parse(r.date)) : 'now'}</span></div>`).join('')}`;
+}
+
+function vReview() {
+  const mon = reviewMon(), sun = addDays(mon, 6), I = freshInsights();
+  const ss = inRange(mon, sun), met = weekMet(mon);
+  const np = ss.filter((s) => s.sport === 'pool').length, nb = ss.filter((s) => s.sport === 'boxing').length;
+  const well = [], watch = [], change = [];
+  const before = D.hist.filter((h) => h.date < ymd(mon) && h.sport === 'pool');
+  const prevNs = Math.max(0, ...before.map((h) => h.nonstop || 0)), weekNs = Math.max(0, ...ss.map((h) => h.nonstop || 0));
+  if (weekNs > prevNs) well.push(`${weekNs} m non-stop in the pool, ${weekNs - prevNs} m more than ever before.`);
+  const feels = ss.filter((s) => s.feel).map((s) => s.feel);
+  if (feels.length) well.push(`Sessions felt ${avg(feels).toFixed(1)} out of 5 on average.`);
+  if (!well.length) well.push(ss.length ? 'You showed up, which is most of it.' : 'Nothing logged. A quiet week is fine now and then.');
+  METRICS.filter((m) => m.better && S.prefs.metrics[m.k]).forEach((m) => { const [a, b] = metric(m.k, mon, sun); if ((a - b) / b * m.better < -.04) watch.push(`${m.name} was ${a.toFixed(m.dec)}${m.unit ? ' ' + m.unit : ''}, worse than your normal ${b.toFixed(m.dec)}.`); });
+  ss.filter((s) => s.pain && s.pain !== 'no').forEach((s) => watch.push(`${s.where ? s.where[0].toUpperCase() + s.where.slice(1) : 'Some'} pain logged after ${s.sport === 'pool' ? 'the pool' : 'boxing'} on ${DAYNAME[dow(parse(s.date))]}.`));
+  if (!watch.length) watch.push('Nothing to worry about.');
+  const P = buildPlan(), nextPool = P.nextW.find((x) => x.sport === 'pool');
+  if (nextPool) change.push(`Pool continues with the ${poolSession(nextPool).B.name.toLowerCase()} block.`);
+  if (P.all.some((x) => x.adjusted)) change.push('Pool sessions are kick-heavy to spare what hurt.');
+  if (P.lightNext) change.push('Next week is a lighter week.');
+  if (!met) change.push('The plan stays the same, so you can catch up.');
+  if (I && I.weekFrom === ymd(mon)) { [[well, I.wentWell], [watch, I.watchOut], [change, I.changes]].forEach(([arr, src]) => { if (Array.isArray(src) && src.length) arr.splice(0, arr.length, ...src.map(String)); }); }
+  const recs = records().filter((r) => r.date && r.date >= ymd(mon) && r.date <= ymd(sun));
+  const list = (t, a) => `${sec(t)}${a.map((x) => `<div class="row">${ai(x, 'grow')}</div>`).join('')}`;
+  return `<a href="#overview" class="back lab">‹ Overview</a><div class="lab m">Sunday review · ${dm(mon)} to ${dm(sun)}</div>
+<h1 class="big" style="font-size:clamp(40px,13vw,56px);margin-top:4px">Week ${isoWeek(mon)}</h1>
+<div style="display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap"><span class="tag${met ? ' inv' : ''}" style="font-size:14px;padding:3px 8px">${met ? 'Goal met' : 'Not met'}</span><span class="t">${ss.length} session${ss.length === 1 ? '' : 's'} (target ${S.prefs.sessions}) · ${np} pool, ${nb} boxing</span></div>
+<p class="d" style="margin:12px 0 0;display:flex;gap:6px;align-items:center">${SPARK}<span>Written by Claude from your week.</span></p>
+${list('Went well', well)}${list('Watch out', watch)}${list('Changes next week', change)}
+${recs.length ? `${sec('New records')}${recs.map((r) => `<div class="row"><span class="grow">${r.what}</span><span class="t">${r.value}</span></div>`).join('')}` : ''}
+<a href="#training" class="btn fill wide">See next week's plan</a>`;
+}
+
+function vDrills() {
+  const sp = ui.drillSport;
+  let items;
+  if (sp === 'pool') {
+    const cur = blockAt(ymd(TODAY)).idx;
+    items = Object.values(DRILLS).map((d) => {
+      const used = pools().filter((h) => BLOCKS[blockAt(h.date).idx].drills.some((k) => DRILLS[k] === d)).length;
+      const st = d.b === cur ? 'In your current block' : d.b === cur + 1 ? 'Next block' : d.b < cur ? 'Done' : 'Later';
+      return { name: d.name, tag: BLOCKS[d.b].name, cue: d.cue, aiCue: false, meta: (used ? `Used ${used}× · ` : '') + st };
+    });
+  } else {
+    const map = {};
+    D.hist.filter((h) => h.sport === 'boxing' && h.logged && h.feedback).forEach((h) => { const k = h.feedback.trim(); map[k] = map[k] || { n: 0, last: h.date }; map[k].n++; map[k].last = h.date; });
+    items = Object.entries(map).sort((a, b) => b[1].last.localeCompare(a[1].last)).map(([k, v]) => ({ name: k, tag: 'Coach', cue: 'Homework: shadowbox 3 × 2 min, thinking only about this.', aiCue: true, meta: `From your log, ${dm(parse(v.last))}${v.n > 1 ? ` · your coach said it ${v.n}×` : ''}` }));
+  }
+  return `<a href="#training" class="back lab">‹ Training</a><h1 class="big">Drills</h1>
+<div style="margin-top:20px">${seg('drillSport', [['pool', 'Pool'], ['boxing', 'Boxing']], sp)}</div>
+<p class="d" style="margin:14px 0 0">${sp === 'pool' ? 'Claude picks these for your pool sessions, block by block.' : 'Saved from what you log after class, so your coach’s tips don’t get lost.'}</p>
+<div style="border-top:2px solid var(--ink);margin-top:14px">${items.map((d) => `<div style="padding:14px 0;border-bottom:1px solid var(--rule)"><div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline"><span class="t">${esc(d.name)}</span><span class="tag">${esc(d.tag)}</span></div><div style="margin-top:4px">${d.aiCue ? ai(d.cue, '') : `<p style="margin:0">${esc(d.cue)}</p>`}</div><div class="lab m" style="margin-top:6px">${esc(d.meta)}</div></div>`).join('') || '<p class="d">Nothing yet. Log what your coach says after class and it lands here.</p>'}</div>`;
+}
+
+function vPrefs() {
+  const p = S.prefs, mon = monday(TODAY);
+  const group = (t, list) => `${sec(t)}${list.map(([k, l, v]) => sw(k, v, l)).join('')}`;
+  const done = inRange(mon, TODAY).length, P = buildPlan(), next = P.all.find((x) => x.date >= ymd(TODAY) && x.tag !== 'Missed');
+  const nextTxt = next ? `${DOW[dow(parse(next.date))]} · ${next.sport === 'pool' ? 'Pool' : next.sport === 'boxing' ? 'Boxing' : next.sport}` : 'Rest';
+  const grid = []; for (let w = 7; w >= 0; w--) grid.push(`<i class="${w > 0 && weekMet(addDays(mon, -7 * w)) ? 'y' : ''}"></i>`);
+  const insight = (vOverviewLine());
+  const synced = D.lastSync ? new Date(D.lastSync) : null;
+  const data = live() ? `${sec('Your data', 'connected')}
+<p style="margin:12px 0 0">Garmin → intervals.icu → your Google Sheet → this app.</p>
+<p class="d" style="margin:4px 0 0">${synced ? `Last sync: ${dm(synced)}, ${pad(synced.getHours())}:${pad(synced.getMinutes())}. It runs every morning at 06:00.` : 'No sync yet.'} ${D.ai ? 'Claude: on (Mistral).' : 'Claude: off, add MISTRAL_KEY in Apps Script.'}</p>
+<div class="seg" style="--n:2;margin-top:14px"><button type="button" class="btn" data-act="syncNow">Sync now</button><button type="button" class="btn" data-act="aiNow">New insights</button></div>
+<button type="button" class="btn wide" data-act="disconnect">Disconnect, back to demo</button>`
+    : `${sec('Your data', 'demo mode')}
+<p class="d" style="margin:12px 0 0">You're looking at random demo data. Paste the web app URL and token from your Apps Script setup to switch to your own.</p>
+<form id="connectForm"><label class="q" for="cu">Web app URL</label><input id="cu" class="fld" type="url" required placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+<label class="q" for="ct">Token</label><input id="ct" class="fld" required autocomplete="off" autocapitalize="off" spellcheck="false">
+<button class="btn fill wide" type="submit">Connect</button></form>
+${/github\.io$|^localhost$/.test(location.hostname) || location.protocol === 'file:' ? '' : '<p class="d" style="margin:10px 0 0">Connecting only works in the app on GitHub Pages: kolpa-piotr.github.io/training-tracker</p>'}`;
+  return `<a href="#overview" class="back lab">‹ Overview</a><h1 class="big">Settings</h1>
+${data}
+${group('Sports I do', [['sports.pool', 'Pool · Claude plans it', p.sports.pool], ['sports.boxing', 'Boxing · with a coach, log only', p.sports.boxing], ['sports.run', 'Run', p.sports.run], ['sports.cali', 'Calisthenics at home', p.sports.cali]])}
+${group('Garmin metrics to analyse', METRICS.filter((m) => !live() || hasData(m.k)).map((m) => ['metrics.' + m.k, m.name, p.metrics[m.k]]))}
+${live() ? '<p class="d" style="margin:10px 0 0">Only metrics that intervals.icu sends are listed. Body Battery and stress usually don\u2019t come through.</p>' : ''}
+${sec('A week counts as met when')}
+<div class="row" style="align-items:center"><span class="grow">Sessions done</span><div class="step"><button type="button" class="btn" aria-label="Fewer sessions" data-act="sess" data-v="-1">−</button><span class="num" style="font-size:26px;width:28px;text-align:center">${p.sessions}</span><button type="button" class="btn" aria-label="More sessions" data-act="sess" data-v="1">+</button></div></div>
+${sw('everyGoal', p.everyGoal, 'Every sport got at least one session')}
+${group('Plan rules', [['deload', 'Lighter week every 4th week', p.deload], ['move', 'Move missed sessions', p.move], ['painEase', 'Ease off after pain', p.painEase], ['review', 'Sunday review', p.review]])}
+${sec('Days I can train')}
+<div class="seg" style="--n:7;margin-top:12px">${DOW.map((d, i) => `<button type="button" class="btn${p.days[i] ? ' on' : ''}" style="padding:0;font-size:12px" aria-pressed="${p.days[i]}" data-act="day" data-v="${i}">${d}</button>`).join('')}</div>
+${group('Claude coach', [['drills', 'Suggest technique drills', p.drills], ['autoAdjust', 'Change intensity without asking', p.autoAdjust]])}
+<p class="d" style="margin:12px 0 0">Runs on Mistral (EU) with training on your data switched off. Only short summaries are sent: no name, email or GPS.</p>
+${sec('Home screen widget', 'preview')}
+<p class="d" style="margin:12px 0 0">Free with the Scriptable app on iPhone. It reads the same data as this app and refreshes a few times an hour, as iOS allows. Setup is in the guide.</p>
+<div class="wid">
+<div class="wsm" aria-label="Small widget preview"><div class="lab" style="display:flex;justify-content:space-between"><span>Wk ${isoWeek(TODAY)}</span><span>${done}/${p.sessions}</span></div>
+<div class="wdots">${Array.from({ length: p.sessions }, (_, i) => `<i class="${i < done ? 'y' : ''}"></i>`).join('')}</div>
+<div><div class="lab m" style="font-size:10px">Next</div><div class="num" style="font-size:20px;line-height:1.05;text-transform:uppercase">${esc(nextTxt)}</div></div></div>
+<div class="wmd" aria-label="Medium widget preview"><div style="display:flex;flex-direction:column;justify-content:space-between;flex:none">
+<div class="lab">Last 8 weeks</div><div class="wgrid">${grid.join('')}</div><div><div class="num" style="font-size:30px;line-height:1">${done}/${p.sessions}</div><div class="lab m" style="font-size:10px">this week</div></div></div>
+<div style="display:flex;flex-direction:column;justify-content:space-between;border-left:1.5px solid var(--ink);padding-left:12px"><div><div class="lab m" style="font-size:10px">Next</div><div class="t" style="font-size:15px">${esc(nextTxt)}</div></div>
+<p class="ai" style="margin:0;font-size:12px;line-height:1.35">${SPARK}<span>${esc(insight)}</span></p></div></div>
+</div>
+${live() ? '' : `${sec('Demo data')}
+<div class="seg" style="--n:2;margin-top:14px"><button type="button" class="btn" data-act="reseed">New random data</button><button type="button" class="btn" data-act="reset">Reset everything</button></div>
+<p class="d" style="margin:12px 0 0">Demo logs, goals and settings stay in this browser only.</p>`}`;
+}
+function vOverviewLine() {
+  const bad = METRICS.filter((m) => m.better && S.prefs.metrics[m.k]).map((m) => { const [a, b] = metric(m.k, addDays(TODAY, -6), TODAY); return { m, r: (a - b) / (b || 1) * m.better }; }).sort((x, y) => x.r - y.r)[0];
+  return bad && bad.r < -.02 ? `${bad.m.name} is your weak spot this week.` : 'Recovering well this week.';
+}
+
+/* ---------- routing & events ---------- */
+const VIEWS = { overview: vOverview, training: vTraining, pool: vPool, log: vLog, goals: vGoals, review: vReview, drills: vDrills, prefs: vPrefs };
+const PARENT = { pool: 'training', drills: 'training', review: 'overview', prefs: 'overview' };
+let lastRoute = null;
+function render() {
+  let r = location.hash.slice(1);
+  if (!VIEWS[r]) r = 'overview';
+  $('#view').innerHTML = VIEWS[r]();
+  const tab = PARENT[r] || r;
+  document.querySelectorAll('nav.tabs a').forEach((a) => { if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  if (r !== lastRoute) { window.scrollTo(0, 0); lastRoute = r; }
+}
+let tt;
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('show'), 1800); }
+const go = (r) => { if (location.hash === '#' + r) render(); else location.hash = r; };
+const keep = () => { const y = window.scrollY; render(); window.scrollTo(0, y); };
+
+async function saveLogNow() {
+  const sp = ui.logSport, f = ui.form;
+  let s = latestUnlogged(sp);
+  const entry = { logged: true, feel: f.feel, pain: f.pain, where: f.pain === 'no' ? '' : f.where };
+  if (sp === 'boxing') Object.assign(entry, { taught: f.taught, feedback: f.feedback, rounds: f.rounds });
+  else {
+    Object.assign(entry, { planned: f.planned, result: f.result, tried: f.tried });
+    const ns = parseFloat(f.nonstop);
+    if (!isNaN(ns) && ns > 0) entry.nonstop = ns;
+  }
+  const manual = !s;
+  if (!s) s = sp === 'pool' ? { id: 'm' + Date.now(), date: ymd(TODAY), sport: 'pool', dist: 0, min: 0, hr: 0, load: 0 } : { id: 'm' + Date.now(), date: ymd(TODAY), sport: 'boxing', min: 60, hr: 0, load: 0 };
+  if (live()) {
+    ui.thinking = true; keep();
+    try {
+      const session = { id: s.id, date: s.date, sport: s.sport, min: s.min, dist: s.dist, hr: s.hr, nonstop: s.nonstop, manual };
+      const res = await apiPost({ action: 'saveLog', session, log: entry, context: { block: sp === 'pool' ? BLOCKS[blockAt(s.date).idx].name : null } });
+      const stored = Object.assign({}, entry, { advice: res.advice, adviceSource: res.source });
+      if (manual) stored.session = session;
+      REMOTE.logs = REMOTE.logs || {}; REMOTE.logs[s.id] = stored; saveCache(); gen();
+      ui.saved = s.id; ui.form = blankForm(); ui.thinking = false;
+      toast('Saved to your Sheet'); keep();
+    } catch (err) {
+      ui.thinking = false; keep();
+      toast("Couldn't save. Try again in a moment.");
+      return;
+    }
+  } else {
+    Object.assign(s, entry);
+    s.advice = coachFor(s);
+    if (manual) S.extra.push(s); else S.logs[s.id] = Object.assign({}, entry, { advice: s.advice });
+    persist(); gen(); ui.saved = s.id; ui.form = blankForm();
+    toast('Saved'); keep();
+  }
+  const card = document.querySelector('.panel'); if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+async function connect(url, token) {
+  const before = API;
+  API = { url, token };
+  toast('Connecting…');
+  try {
+    REMOTE = await apiGet();
+    try { localStorage.setItem(API_KEY, JSON.stringify(API)); } catch (e) {}
+    saveCache();
+    applyRemote();
+    if (!REMOTE.goals) { S.goals = defaultGoals(); pushState(); }
+    toast('Connected');
+    go('overview');
+  } catch (err) {
+    API = before;
+    const m = String(err && err.message || '');
+    toast(/token/i.test(m) ? 'Wrong token' : "Couldn't connect. Check the URL, and that access is set to Anyone.");
+  }
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]');
+  if (!b) return;
+  const act = b.dataset.act, v = b.dataset.v, f = ui.form;
+  if (act === 'sport') { ui.logSport = v; ui.saved = null; return keep(); }
+  if (act.startsWith('f-')) { const k = act.slice(2); f[k] = k === 'feel' ? +v : v; return keep(); }
+  if (act === 'rounds') { f.rounds = clamp(f.rounds + +v, 0, 15); return keep(); }
+  if (act === 'saveLog') { if (!ui.thinking) saveLogNow(); return; }
+  if (act === 'addNote') { const s = D.hist.find((h) => h.id === ui.saved); if (s && s.advice) { S.notes.push(s.advice.technique); pushState(); } ui.saved = null; toast('Added to plan'); return keep(); }
+  if (act === 'dismiss') { ui.saved = null; return keep(); }
+  if (act === 'openPool') { ui.poolId = b.dataset.id; return go('pool'); }
+  if (act === 'logPool') { ui.logSport = 'pool'; ui.saved = null; return go('log'); }
+  if (act === 'logBoxing') { ui.logSport = 'boxing'; ui.saved = null; return go('log'); }
+  if (act === 'drillSport') { ui.drillSport = v; return keep(); }
+  if (act === 'newGoal') { ui.addGoal = true; keep(); const n = $('#gn'); if (n) n.focus(); return; }
+  if (act === 'cancelGoal') { ui.addGoal = false; return keep(); }
+  if (act === 'delGoal') { S.goals = S.goals.filter((g) => g.id !== b.dataset.id); pushState(); toast('Goal removed'); return keep(); }
+  if (act === 'tog') { const ks = b.dataset.k.split('.'); let o = S.prefs; while (ks.length > 1) o = o[ks.shift()]; o[ks[0]] = !o[ks[0]]; pushState(); return keep(); }
+  if (act === 'sess') { S.prefs.sessions = clamp(S.prefs.sessions + +v, 1, 7); pushState(); return keep(); }
+  if (act === 'day') { S.prefs.days[+v] = !S.prefs.days[+v]; pushState(); return keep(); }
+  if (act === 'syncNow') { toast('Syncing with intervals.icu…'); apiPost({ action: 'sync' }).then(() => refresh()).then(() => toast('Synced')).catch((err) => toast(String(err.message || 'Sync failed').slice(0, 80))); return; }
+  if (act === 'aiNow') { toast('Asking Claude…'); apiPost({ action: 'insights' }).then((r) => { REMOTE.insights = r.insights; saveCache(); gen(); keep(); toast(r.insights ? (r.note ? 'Already fresh' : 'Insights updated') : 'Claude is off: add your Mistral key'); }).catch(() => toast("Couldn't reach Claude")); return; }
+  if (act === 'disconnect') { try { localStorage.removeItem(API_KEY); localStorage.removeItem(CACHE_KEY); } catch (e2) {} API = null; REMOTE = null; try { S = fill(JSON.parse(localStorage.getItem(KEY))); } catch (e3) { S = fill(); } if (!S.goals) S.goals = defaultGoals(); gen(); toast('Back to demo data'); return keep(); }
+  if (act === 'reseed') { S.seed = Math.floor(Math.random() * 1e9); S.logs = {}; S.extra = []; persist(); gen(); toast('New random data'); return keep(); }
+  if (act === 'reset') { try { localStorage.removeItem(KEY); } catch (e) {} S = fill(); S.goals = defaultGoals(); persist(); gen(); toast('Reset'); return keep(); }
+});
+document.addEventListener('submit', (e) => {
+  if (e.target.id === 'connectForm') { e.preventDefault(); connect($('#cu').value.trim(), $('#ct').value.trim()); return; }
+  if (e.target.id !== 'goalForm') return;
+  e.preventDefault();
+  const n = parseFloat($('#gnow').value), t = parseFloat($('#gt').value);
+  if (!$('#gn').value.trim() || isNaN(n) || isNaN(t)) return;
+  S.goals.push({ id: 'g' + Date.now(), name: $('#gn').value.trim(), now: n, start: n, target: t, unit: $('#gu').value.trim(), by: $('#gby').value || ymd(addDays(TODAY, 60)) });
+  ui.addGoal = false; pushState(); toast('Goal added'); keep();
+});
+document.addEventListener('input', (e) => { const k = e.target.dataset && e.target.dataset.f; if (k) ui.form[k] = e.target.value; });
+window.addEventListener('hashchange', render);
+if (!S.goals) { S.goals = defaultGoals(); persist(); }
+if (live() && REMOTE) applyRemote();
+gen();
+render();
+if (live()) refresh(true);
+}
+</script>
+</body>
+</html>
