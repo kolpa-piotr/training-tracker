@@ -6,6 +6,8 @@
 const API_URL = 'PASTE_YOUR_WEB_APP_URL_HERE';
 const TOKEN = 'PASTE_YOUR_TOKEN_HERE';
 const APP_URL = 'https://kolpa-piotr.github.io/training-tracker/';
+// Reminder to log boxing on class days, if you haven't yet. Change the time to just after your class ends.
+const REMIND_AT = '21:30';
 
 const BG = new Color('#CBC8D1'), INK = new Color('#1C1B20'), MUTE = new Color('#45424D');
 const fm = FileManager.local();
@@ -40,7 +42,30 @@ function square(stack, filled, size) {
 }
 const sportName = (s) => ({ pool: 'Pool', boxing: 'Boxing', run: 'Run', cali: 'Calisthenics' }[s] || s);
 
+// Scriptable can schedule phone notifications (they also show on your watch). Every time the widget refreshes it
+// replaces the reminders with fresh ones, so a class you already logged gets no reminder.
+async function scheduleReminders(d) {
+  try {
+    const old = await Notification.allPending();
+    for (const n of old) if (n.threadIdentifier === 'training-tracker') n.remove();
+    const [hh, mm] = REMIND_AT.split(':').map(Number);
+    for (const r of (d && d.reminders) || []) {
+      const [y, m, day] = r.date.split('-').map(Number), at = new Date(y, m - 1, day, hh, mm);
+      if (at <= new Date()) continue;
+      const n = new Notification();
+      n.identifier = 'tt-' + r.sport + '-' + r.date;
+      n.threadIdentifier = 'training-tracker';
+      n.title = 'Log your boxing';
+      n.body = r.text;
+      n.openURL = APP_URL + '#log';
+      n.setTriggerDate(at);
+      await n.schedule();
+    }
+  } catch (e) { /* notifications are a bonus; the widget still works without them */ }
+}
+
 const d = await load();
+await scheduleReminders(d);
 const w = new ListWidget();
 w.backgroundColor = BG;
 w.url = APP_URL;

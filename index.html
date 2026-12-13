@@ -80,6 +80,7 @@ nav.tabs a[aria-current=page]{color:var(--ink);border-top-color:var(--ink)}
 <a href="#goals" data-tab="goals">Goals</a>
 </div></nav>
 <div class="toast" id="toast" role="status"></div>
+<div class="ptr" id="ptr" aria-hidden="true"></div>
 
 <style>
 .met{padding:16px 0;border-bottom:1px solid var(--rule)}
@@ -123,6 +124,19 @@ nav.tabs a[aria-current=page]{color:var(--ink);border-top-color:var(--ink)}
 .wsm,.wmd{background:var(--bg);border:1.5px solid var(--ink);border-radius:22px;padding:14px;height:156px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 6px 0 -3px var(--rule)}
 .wsm{width:156px}.wmd{width:100%;max-width:340px;flex-direction:row;gap:14px}
 .wdots{display:flex;gap:4px}.wdots i{width:14px;height:14px;border:1.5px solid var(--ink)}.wdots i.y{background:var(--ink)}
+.figw{margin:10px 0 4px;padding:8px 10px;border:1px solid var(--rule);background:var(--panel);max-width:260px}.figw figcaption{font-size:11px;margin-top:4px}.fig{display:block;width:100%;height:auto;color:var(--ink)}
+.swr{position:relative;overflow:hidden;border-bottom:1px solid var(--rule)}
+.swr>.swa{position:absolute;top:0;bottom:0;display:flex}
+.swr>.swa.r{right:0}.swr>.swa.l{left:0}
+.swb{border:0;min-width:78px;font:700 13px 'Courier Prime',monospace;text-transform:uppercase;background:var(--ink);color:var(--bg);padding:0 12px;cursor:pointer}
+.swb.alt{background:var(--mute)}
+.swr>.swf{position:relative;background:var(--bg);touch-action:pan-y;transition:transform .22s ease;z-index:1}
+.swr>.swf.drag{transition:none}
+.swr .row{border-bottom:0}
+.ptr{position:fixed;left:0;right:0;top:0;height:0;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;font:700 12px 'Courier Prime',monospace;text-transform:uppercase;background:var(--panel);border-bottom:1.5px solid var(--ink);z-index:8;padding-bottom:8px}
+.toast{pointer-events:none}.toast.show{pointer-events:auto}
+.tundo{margin-left:12px;background:var(--bg);color:var(--ink);border:0;font:inherit;padding:4px 8px;cursor:pointer}
+.hint{font:700 11px 'Courier Prime',monospace;text-transform:uppercase;color:var(--mute);margin:8px 0 0}
 .wgrid{display:grid;grid-template-columns:repeat(8,10px);gap:3px}.wgrid i{height:10px;border:1px solid var(--ink)}.wgrid i.y{background:var(--ink)}
 </style>
 
@@ -155,19 +169,33 @@ const SPARK = '<svg width="13" height="13" viewBox="0 0 16 16" role="img" aria-l
 const ai = (text, cls = 'd') => `<p class="ai ${cls}" style="margin:0">${SPARK}<span>${esc(text)}</span></p>`;
 const aiHead = (label = "Claude's take") => `<div class="aihead lab">${SPARK}<span>${label}</span></div>`;
 
-const DEF_PREFS = { sports: { pool: true, boxing: true, run: false, cali: false }, metrics: { rhr: true, hrv: true, sleep: true, vo2: true, load: true, bb: false, stress: false }, sessions: 3, everyGoal: true, deload: true, move: true, painEase: true, review: true, drills: true, autoAdjust: false, days: [false, true, true, false, true, true, false] };
+const DEF_PREFS = { sports: { pool: true, boxing: true, run: false, cali: false }, metrics: { rhr: true, hrv: true, sleep: true, vo2: true, load: true, bb: false, stress: false }, planV: 2, sessions: 3, plan: { pool: { perWeek: 1, days: [3, 5] }, boxing: { perWeek: 1, days: [1] }, run: { perWeek: 0, days: [] }, cali: { perWeek: 0, days: [] } }, weekPlans: {}, paused: {}, checkins: {}, pinned: null, profile: { age: null, sex: '' }, everyGoal: false, deload: true, move: true, painEase: true, review: true, drills: true, autoAdjust: false };
+const SPORTS = ['pool', 'boxing', 'run', 'cali'];
+const SPORT_NAME = { pool: 'Pool', boxing: 'Boxing', run: 'Run', cali: 'Calisthenics' };
+function normPrefs(src) {
+  const d = JSON.parse(JSON.stringify(DEF_PREFS)), p = Object.assign(d, src || {});
+  p.sports = Object.assign(JSON.parse(JSON.stringify(DEF_PREFS.sports)), p.sports || {});
+  p.metrics = Object.assign(JSON.parse(JSON.stringify(DEF_PREFS.metrics)), p.metrics || {});
+  p.plan = Object.assign(JSON.parse(JSON.stringify(DEF_PREFS.plan)), p.plan || {});
+  p.profile = Object.assign({ age: null, sex: '' }, p.profile || {});
+  if (!src || src.planV !== 2) { p.plan = JSON.parse(JSON.stringify(DEF_PREFS.plan)); p.sessions = 3; p.everyGoal = false; p.weekPlans = {}; p.planV = 2; }
+  p.weekPlans = p.weekPlans || {}; p.paused = p.paused || {}; p.checkins = p.checkins || {};
+  delete p.days;
+  return p;
+}
 function fill(s) {
   s = s || {};
   s.seed = s.seed || Math.floor(Math.random() * 1e9);
-  s.prefs = Object.assign(JSON.parse(JSON.stringify(DEF_PREFS)), s.prefs || {});
+  s.prefs = normPrefs(s.prefs);
+  s.aiDrills = s.aiDrills || [];
   s.logs = s.logs || {}; s.extra = s.extra || []; s.notes = s.notes || []; s.goals = s.goals || null;
   return s;
 }
 let S;
 try { S = fill(JSON.parse(localStorage.getItem(KEY))); } catch (e) { S = fill(); }
 const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
-const blankForm = () => ({ feel: 4, planned: 'yes', result: 'partly', pain: 'no', where: 'shoulder', rounds: 2, taught: '', feedback: '', tried: '', nonstop: '' });
-const ui = { logSport: 'boxing', form: blankForm(), saved: null, addGoal: false, drillSport: 'pool', poolId: null, thinking: false };
+const blankForm = () => ({ feel: 4, planned: 'yes', result: 'partly', pain: 'no', where: 'shoulder', rounds: 2, taught: '', feedback: '', tried: '', nonstop: '', notes: '', date: '' });
+const ui = { logSport: 'boxing', form: blankForm(), saved: null, goalForm: null, drillSport: 'pool', poolId: null, thinking: false, edit: null, editId: null, addFor: null, addSport: 'pool', undo: null };
 
 /* ---------- your real data (Apps Script web app) ---------- */
 const API_KEY = 'tt-api-v1', CACHE_KEY = 'tt-cache-v1';
@@ -191,7 +219,7 @@ async function apiPost(body) {
 }
 function applyRemote() {
   if (!REMOTE) return;
-  if (REMOTE.prefs) S.prefs = Object.assign(JSON.parse(JSON.stringify(DEF_PREFS)), REMOTE.prefs);
+  if (REMOTE.prefs) S.prefs = normPrefs(REMOTE.prefs);
   if (REMOTE.goals) S.goals = REMOTE.goals;
   S.notes = REMOTE.notes || [];
   gen();
@@ -209,8 +237,9 @@ let saveT;
 function pushState() {
   persist();
   if (!live()) return;
+  if (REMOTE) { REMOTE.prefs = S.prefs; REMOTE.goals = S.goals; REMOTE.notes = S.notes; REMOTE.aiDrills = REMOTE.aiDrills || []; saveCache(); }
   clearTimeout(saveT);
-  saveT = setTimeout(() => apiPost({ action: 'saveState', prefs: S.prefs, goals: S.goals, notes: S.notes }).catch(() => toast("Couldn't save to your Sheet")), 600);
+  saveT = setTimeout(() => apiPost({ action: 'saveState', prefs: S.prefs, goals: S.goals, notes: S.notes, aiDrills: (REMOTE && REMOTE.aiDrills) || [] }).catch(() => toast("Couldn't save to your Sheet")), 400);
 }
 const reviewMon = () => dow(TODAY) === 6 ? monday(TODAY) : addDays(monday(TODAY), -7);
 const freshInsights = () => { const i = D && D.insights; return i && i.generatedAt && (Date.now() - new Date(i.generatedAt)) / 864e5 < 9 ? i : null; };
@@ -224,10 +253,10 @@ function genReal() {
   const days = (R.wellness || []).map((w) => ({ date: String(w.date).slice(0, 10), rhr: num(w.rhr), hrv: num(w.hrv), sleep: num(w.sleep), vo2: num(w.vo2), bb: null, stress: null })).sort((a, b) => a.date < b.date ? -1 : 1);
   const logs = R.logs || {};
   const hist = (R.activities || []).filter((a) => a.sport && a.sport !== 'other').map((a) => Object.assign({ id: String(a.id), date: String(a.date).slice(0, 10), sport: a.sport, name: a.name, min: num(a.min) || 0, dist: num(a.dist) || 0, hr: num(a.hr) || 0, load: num(a.load) || 0, nonstop: num(a.nonstop), fast100: num(a.fast100), logged: false }, logs[a.id] || {}));
-  Object.keys(logs).forEach((k) => { const l = logs[k]; if (l.session && !hist.some((h) => h.id === String(l.session.id))) hist.push(Object.assign({ load: 0 }, l.session, l)); });
+  Object.keys(logs).forEach((k) => { const l = logs[k]; if (l.session && !hist.some((h) => h.id === String(l.session.id))) hist.push(Object.assign({ load: 0, manual: true }, l.session, l, { id: String(l.session.id) })); });
   hist.forEach((h) => { if (!h.logged && h.date < ymd(addDays(TODAY, -14))) h.logged = 'old'; });
   hist.sort((a, b) => a.date < b.date ? -1 : 1);
-  D = { days, hist, start: addDays(monday(TODAY), -19 * 7), insights: R.insights || null, ai: !!R.ai, lastSync: R.lastSync || null };
+  D = { days, hist, start: addDays(monday(TODAY), -19 * 7), insights: R.insights || null, ai: !!R.ai, lastSync: R.lastSync || null, aiDrills: R.aiDrills || [] };
 }
 function gen() {
   if (live()) return genReal();
@@ -235,27 +264,29 @@ function gen() {
   const start = addDays(monday(TODAY), -19 * 7);
   const total = Math.round((TODAY - start) / 864e5);
   const days = [], hist = [];
-  const sched = { 1: 'pool', 2: 'boxing', 4: 'pool', 5: 'boxing' };
-  const skip = { 1: .1, 2: .05, 4: .3, 5: .2 };
+  const poolDays = {};
+  for (let w = 0; w <= 20; w++) { const a = [0, 2, 3][Math.floor(R() * 3)], b = [4, 5, 6][Math.floor(R() * 3)]; poolDays[ymd(addDays(start, w * 7 + a))] = 1; poolDays[ymd(addDays(start, w * 7 + b))] = 1; }
+  const sched = (d) => dow(d) === 1 ? 'boxing' : poolDays[ymd(d)] ? 'pool' : null;
+  const skip = { pool: .2, boxing: .05 };
   for (let i = 0; i <= total; i++) {
     const d = addDays(start, i), p = i / total;
     const boxedYesterday = hist.length && hist[hist.length - 1].sport === 'boxing' && hist[hist.length - 1].date === ymd(addDays(d, -1));
     days.push({ date: ymd(d), rhr: Math.round(64 - 5 * p + (R() - .5) * 4), hrv: Math.round(38 + 9 * p + (R() - .5) * 8), sleep: +(6.4 + .7 * R() - (R() < .2 ? .7 : 0) - (boxedYesterday ? .5 : 0)).toFixed(1), vo2: Math.round(40 + 4 * p + (R() - .5) * .8), bb: clamp(Math.round(48 + 22 * p + (R() - .5) * 30), 5, 100), stress: clamp(Math.round(38 - 6 * p + (R() - .5) * 16), 5, 95) });
-    const sp = sched[dow(d)];
-    if (!sp || i === total || R() > .86 + .12 * p - skip[dow(d)]) continue;
+    const sp = sched(d);
+    if (!sp || i === total || R() > .86 + .12 * p - skip[sp]) continue;
     const feel = clamp(Math.round(2.6 + R() * 2.4), 1, 5), pain = R() < .08 ? 'bit' : 'no';
     if (sp === 'pool') {
       const dist = Math.round((500 + 450 * p + R() * 200) / 50) * 50;
-      hist.push({ id: 's' + ymd(d) + 'p', date: ymd(d), sport: 'pool', dist, min: Math.round(dist / 22), hr: Math.round(128 + R() * 14), load: Math.round(dist / 12 + R() * 10), nonstop: Math.round((100 + 300 * p + R() * 50) / 25) * 25, fast100: Math.round(162 - 22 * p + R() * 6), feel, pain, where: pain === 'no' ? '' : 'shoulder', logged: true, planned: R() < .7 ? 'yes' : 'partly', result: ['worked', 'partly', 'partly', 'no'][Math.floor(R() * 4)], tried: ['breathing every 3', 'longer glide', 'exhaling underwater', ''][Math.floor(R() * 4)] });
+      hist.push({ id: 's' + ymd(d) + 'p', date: ymd(d), sport: 'pool', dist, min: Math.round(dist / 22), hr: Math.round(128 + R() * 14), load: Math.round(dist / 12 + R() * 10), nonstop: Math.round((100 + 300 * p + R() * 50) / 25) * 25, fast100: Math.round(162 - 22 * p + R() * 6), feel, pain, where: pain === 'no' ? '' : 'shoulder', logged: true, planned: R() < .7 ? 'yes' : 'partly', result: ['worked', 'partly', 'partly', 'no'][Math.floor(R() * 4)], tried: ['breathing every 3', 'longer glide', 'exhaling underwater', ''][Math.floor(R() * 4)], notes: ['legs sink when I breathe', 'arms get tired fast', '', ''][Math.floor(R() * 4)] });
     } else {
-      hist.push({ id: 's' + ymd(d) + 'b', date: ymd(d), sport: 'boxing', min: 60, hr: Math.round(146 + R() * 12), load: Math.round(80 + R() * 25), rounds: Math.round(R() * (1 + 4 * p)), feel, pain, where: pain === 'no' ? '' : (R() < .5 ? 'shoulder' : 'wrist'), logged: true, feedback: FB[Math.floor(R() * FB.length)], taught: '' });
+      hist.push({ id: 's' + ymd(d) + 'b', date: ymd(d), sport: 'boxing', manual: true, min: 60, hr: Math.round(146 + R() * 12), load: Math.round(80 + R() * 25), rounds: Math.round(R() * (1 + 4 * p)), feel, pain, where: pain === 'no' ? '' : (R() < .5 ? 'shoulder' : 'wrist'), logged: true, feedback: FB[Math.floor(R() * FB.length)], taught: '' });
     }
   }
-  ['pool', 'boxing'].forEach((s) => { const l = hist.filter((h) => h.sport === s).pop(); if (l) l.logged = false; });
+  const lp = hist.filter((h) => h.sport === 'pool').pop(); if (lp) lp.logged = false;
   for (const h of hist) if (S.logs[h.id]) Object.assign(h, S.logs[h.id]);
   for (const x of S.extra) hist.push(x);
   hist.sort((a, b) => a.date < b.date ? -1 : 1);
-  D = { days, hist, start, insights: null, ai: false, lastSync: null };
+  D = { days, hist, start, insights: null, ai: false, lastSync: null, aiDrills: S.aiDrills };
 }
 
 /* ---------- derived numbers ---------- */
@@ -263,11 +294,51 @@ const inRange = (a, b) => D.hist.filter((h) => h.date >= ymd(a) && h.date <= ymd
 const pools = () => D.hist.filter((h) => h.sport === 'pool');
 const nonstopNow = () => Math.max(0, ...pools().map((h) => h.nonstop || 0));
 const fastNow = () => Math.min(999, ...pools().filter((h) => h.fast100).map((h) => h.fast100));
-const enabledMain = () => ['pool', 'boxing'].filter((s) => S.prefs.sports[s]);
+const activeSports = () => SPORTS.filter((s) => S.prefs.sports[s]);
+const FIXED = { boxing: true };
+function weekItems(mon) {
+  const p = S.prefs, wk = ymd(mon), own = p.weekPlans[wk];
+  if (own) return own.filter((it) => p.sports[it.sport]).map((it) => Object.assign({}, it));
+  const act = SPORTS.filter((s) => p.sports[s] && !(p.paused[s] && p.paused[s] > wk)), count = {};
+  act.forEach((s) => { count[s] = (p.plan[s] && p.plan[s].perWeek) || 0; });
+  const filler = act.includes('pool') ? 'pool' : act.find((s) => count[s] > 0) || act[0];
+  if (filler) count[filler] += Math.max(0, (p.sessions || 3) - act.reduce((n, s) => n + count[s], 0));
+  const items = [], used = {};
+  act.forEach((s) => {
+    const days = (p.plan[s].days || []).filter((d) => !used[d]).slice(0, count[s]);
+    [1, 3, 5, 6, 0, 2, 4].forEach((d) => { if (days.length < count[s] && !days.includes(d) && !used[d]) days.push(d); });
+    days.forEach((d) => { used[d] = true; items.push({ sport: s, day: d }); });
+  });
+  return items.sort((a, b) => a.day - b.day);
+}
+function weekTargets(mon) {
+  const items = weekItems(mon), min = {};
+  items.forEach((it) => { min[it.sport] = (min[it.sport] || 0) + 1; });
+  Object.keys(min).forEach((k) => { min[k] = Math.min(min[k], (S.prefs.plan[k] && S.prefs.plan[k].perWeek) || 0); if (!min[k]) delete min[k]; });
+  return { total: items.length, min };
+}
+function weekDone(mon, to) { const d = {}; inRange(mon, to || addDays(mon, 6)).forEach((h) => { d[h.sport] = (d[h.sport] || 0) + 1; }); return d; }
 function weekMet(mon) {
-  const ss = inRange(mon, addDays(mon, 6));
-  const done = new Set(ss.map((s) => s.sport));
-  return ss.length >= S.prefs.sessions && (!S.prefs.everyGoal || enabledMain().every((s) => done.has(s)));
+  const t = weekTargets(mon), d = weekDone(mon), n = Object.values(d).reduce((a, b) => a + b, 0);
+  if (n < t.total) return false;
+  return !S.prefs.everyGoal || Object.keys(t.min).every((k) => (d[k] || 0) >= t.min[k]);
+}
+const SESS_WORD = { pool: ['swim', 'swims'], boxing: ['boxing', 'boxing'], run: ['run', 'runs'], cali: ['calisthenics', 'calisthenics'] };
+const weekLine = (mon) => { const t = weekTargets(mon), d = weekDone(mon), n = Object.values(d).reduce((a, b) => a + b, 0); const parts = SPORTS.filter((k) => d[k]).map((k) => `${d[k]} ${SESS_WORD[k][d[k] > 1 ? 1 : 0]}`); return t.total ? `${n} of ${t.total} sessions${parts.length ? ' · ' + parts.join(', ') : ''}` : 'Rest week'; };
+/* A sport you planned but skipped twice in a row (and nothing for a week): ask if you still do it. */
+function dropouts() {
+  const out = [], today = ymd(TODAY), p = S.prefs;
+  activeSports().forEach((sp) => {
+    if (!(p.plan[sp] && p.plan[sp].perWeek)) return;
+    if (p.paused[sp] && p.paused[sp] > today) return;
+    if (p.checkins[sp] && p.checkins[sp] > ymd(addDays(TODAY, -14))) return;
+    const last = D.hist.filter((h) => h.sport === sp).pop();
+    if (!last || last.date > ymd(addDays(TODAY, -7))) return;
+    let missed = 0;
+    for (let w = 0; w < 6; w++) { const m = addDays(monday(TODAY), -7 * w); weekItems(m).filter((it) => it.sport === sp).forEach((it) => { const d = ymd(addDays(m, it.day)); if (d > last.date && d < today) missed++; }); }
+    if (missed >= 2) out.push({ sp, last: last.date, missed });
+  });
+  return out;
 }
 function boxingStreak(min) {
   let n = 0, m = addDays(monday(TODAY), -7);
@@ -305,25 +376,52 @@ function verdict(m, a, b) {
   if (Math.abs(rel) < .02) return '= Same';
   return (rel > 0 ? '▲ ' : '▼ ') + (rel * m.better > 0 ? 'Better' : 'Worse');
 }
+/* VO2 max norms of the Cooper Institute, as Garmin prints them: 40th, 60th, 80th, 95th percentile */
+const VO2_NORMS = {
+  male: { 20: [41.7, 45.4, 51.1, 55.4], 30: [40.5, 44, 48.3, 54], 40: [38.5, 42.4, 46.4, 52.5], 50: [35.6, 39.2, 43.4, 48.9], 60: [32.3, 35.5, 39.5, 45.7], 70: [29.4, 32.3, 36.7, 42.1] },
+  female: { 20: [36.1, 39.5, 43.9, 49.6], 30: [34.4, 37.8, 42.4, 47.4], 40: [33, 36.3, 39.7, 45.3], 50: [30.1, 33, 36.7, 41.1], 60: [27.5, 30, 33, 37.8], 70: [25.9, 28.1, 30.9, 36.7] }
+};
+function vo2Norm(v) {
+  const pr = S.prefs.profile || {}, age = +pr.age;
+  if (!v || !age || !VO2_NORMS[pr.sex]) return null;
+  const band = clamp(Math.floor(age / 10) * 10, 20, 70), t = VO2_NORMS[pr.sex][band];
+  const names = ['below average', 'fair', 'good', 'excellent', 'superior'];
+  let i = 0; while (i < 4 && v >= t[i]) i++;
+  return { group: `${pr.sex === 'male' ? 'men' : 'women'} ${band}–${band + 9}`, level: names[i], next: i < 4 ? { name: names[i + 1], at: t[i] } : null };
+}
 function metricInsight(m) {
   const w = weekly(m.k, 12).filter((x) => x != null);
-  if (w.length < 6) return 'Not enough data for a trend yet. Give it a few weeks.';
+  const r = (x) => Math.abs(x).toFixed(m.dec);
+  if (m.k === 'vo2') {
+    const n = vo2Norm(avg(dayVals('vo2', addDays(TODAY, -6), TODAY)));
+    const trend = w.length >= 6 ? avg(w.slice(-4)) - avg(w.slice(0, 4)) : 0;
+    const t = Math.abs(trend) >= 1 ? ` ${trend > 0 ? 'Up' : 'Down'} ${r(trend)} in 12 weeks.` : '';
+    if (n) return `Roughly ${n.level} for ${n.group}.${n.next ? ` ${n.next.name[0].toUpperCase() + n.next.name.slice(1)} starts at ${n.next.at}.` : ''}${t}`;
+    return t ? t.trim() + (trend > 0 ? ' Pool and boxing are working.' : '') : null;
+  }
+  if (w.length < 6 && m.k !== 'load') return null;
   const first = avg(w.slice(0, 4)), last = avg(w.slice(-4)), dlt = last - first;
   const since = MON[addDays(monday(TODAY), -77).getMonth()];
-  const r = (x) => Math.abs(x).toFixed(m.dec);
-  if (m.k === 'rhr') return dlt <= -1 ? `Down ${r(dlt)} bpm since ${since}: your heart is getting fitter.` : dlt >= 1 ? `Up ${r(dlt)} bpm lately. That often means stress, short sleep or a cold coming.` : `Steady since ${since}. It drops slowly as fitness builds.`;
-  if (m.k === 'hrv') return dlt >= 1 ? `Up ${r(dlt)} ms since ${since}: you recover better than you used to.` : dlt <= -1 ? `Down ${r(dlt)} ms since ${since}. You may be more tired than you feel.` : `Steady since ${since}.`;
+  if (m.k === 'rhr') return dlt <= -1 ? `${r(dlt)} bpm lower than in ${since}: your heart is getting fitter.` : dlt >= 2 ? `${r(dlt)} bpm higher than in ${since}. Usually stress, short sleep or a cold coming.` : null;
+  if (m.k === 'hrv') return dlt >= 2 ? `${r(dlt)} ms higher than in ${since}: you recover better than you used to.` : dlt <= -2 ? `${r(dlt)} ms lower than in ${since}. You may be more tired than you feel.` : null;
   if (m.k === 'sleep') {
     const box = new Set(D.hist.filter((h) => h.sport === 'boxing').map((h) => ymd(addDays(parse(h.date), 1))));
-    const after = D.days.filter((d) => box.has(d.date)).map((d) => d.sleep), other = D.days.filter((d) => !box.has(d.date)).map((d) => d.sleep);
+    const after = D.days.filter((d) => box.has(d.date) && d.sleep != null).map((d) => d.sleep), other = D.days.filter((d) => !box.has(d.date) && d.sleep != null).map((d) => d.sleep);
     const gap = avg(other) - avg(after);
-    if (after.length > 3 && gap >= .2) return `You sleep ${Math.round(gap * 60)} min less after boxing nights. Winding down earlier on class days would help most.`;
-    return dlt >= .2 ? 'Sleeping more than two months ago. Keep it.' : 'Pretty steady. 7 h or more is where recovery gets easy.';
+    if (after.length > 3 && gap >= .2) return `You sleep ${Math.round(gap * 60)} min less after boxing nights than on other nights.`;
+    if (dlt >= .3) return `${Math.round(dlt * 60)} min more a night than in ${since}.`;
+    if (dlt <= -.3) return `${Math.round(-dlt * 60)} min less a night than in ${since}.`;
+    return null;
   }
-  if (m.k === 'vo2') return dlt >= 1 ? `Up ${r(dlt)} since ${since}: pool and boxing are working.` : 'Flat for now. Longer steady swims are what moves it.';
-  if (m.k === 'load') { const [a, b] = metric('load', addDays(TODAY, -6), TODAY); const rel = (a - b) / (b || 1); return rel > .3 ? 'Well above your normal week. Fine once; keep next week normal.' : rel < -.2 ? 'A light week. Fine if planned, otherwise fit in one more session.' : 'Right around your normal week.'; }
-  if (m.k === 'bb') return dlt >= 3 ? 'You wake up with more energy than two months ago.' : dlt <= -3 ? 'Waking up with less energy lately. Look at sleep first.' : 'About the same as usual.';
-  return dlt <= -2 ? 'Calmer days than two months ago.' : dlt >= 2 ? 'More stressful days lately. Easy sessions help more than hard ones now.' : 'About the same as usual.';
+  if (m.k === 'load') { const [a, b] = metric('load', addDays(TODAY, -6), TODAY); const rel = (a - b) / (b || 1); return rel > .3 ? `${Math.round(rel * 100)}% above your normal week. Fine once; keep next week normal.` : rel < -.3 ? `${Math.round(-rel * 100)}% below your normal week.` : null; }
+  if (m.k === 'bb') return dlt >= 3 ? `You wake up with ${r(dlt)} more Body Battery than in ${since}.` : dlt <= -3 ? `${r(dlt)} lower on waking than in ${since}. Look at sleep first.` : null;
+  return dlt <= -2 ? `${r(dlt)} lower than in ${since}: calmer days.` : dlt >= 2 ? `${r(dlt)} higher than in ${since}. Easy sessions help more than hard ones now.` : null;
+}
+function insightFor(k) {
+  const I = freshInsights();
+  if (I && I.metrics && Object.prototype.hasOwnProperty.call(I.metrics, k)) return I.metrics[k] || null;
+  const m = METRICS.find((x) => x.k === k);
+  return m ? metricInsight(m) : null;
 }
 function spark(vals) {
   vals = vals.filter((v) => v != null);
@@ -345,6 +443,55 @@ function readiness() {
   (t.sleep >= 6.5 ? ok : why).push(t.sleep >= 6.5 ? `${t.sleep} h sleep` : `only ${t.sleep} h sleep`);
   const score = ok.length;
   return { score, label: score === 3 ? 'Ready to train' : score === 2 ? 'Train, but keep it easy' : 'Take it easy today', detail: (why.length ? why : ok).join(' · ') };
+}
+
+
+/* ---------- drill pictures (side view unless noted), e-ink line drawings ---------- */
+const W = (y = 24) => `<path d="M0 ${y} q10 -3 20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0" fill="none" stroke-width="1" stroke-dasharray="3 3"/>`;
+const AR = (x1, y1, x2, y2) => { const a = Math.atan2(y2 - y1, x2 - x1), h = 6; return `<path d="M${x1} ${y1}L${x2} ${y2}M${x2} ${y2}l${(-h * Math.cos(a - .5)).toFixed(1)} ${(-h * Math.sin(a - .5)).toFixed(1)}M${x2} ${y2}l${(-h * Math.cos(a + .5)).toFixed(1)} ${(-h * Math.sin(a + .5)).toFixed(1)}" fill="none"/>`; };
+const BODY = (y = 30, head = 'down') => `<path d="M50 ${y}L108 ${y - 1}" stroke-width="8" stroke-linecap="round"/><path d="M50 ${y}L20 ${y - 3}M50 ${y + 2}L22 ${y + 5}" stroke-width="4" stroke-linecap="round"/><circle cx="118" cy="${y - 2}" r="7" fill="currentColor"/>${head === 'up' ? `<path d="M116 ${y - 11}l4 -3" stroke-width="2"/>` : ''}`;
+const KICK = (x = 12, y = 30) => `<path d="M${x} ${y - 9}v18M${x - 3} ${y - 6}l3 -3l3 3M${x - 3} ${y + 6}l3 3l3 -3" fill="none" stroke-width="1.5"/>`;
+const TXT = (x, y, t) => `<text x="${x}" y="${y}" font-family="Courier Prime,monospace" font-weight="700" font-size="8" fill="currentColor" stroke="none">${t}</text>`;
+const FIG = {
+  side: `${W(20)}${BODY(30, 'up')}<path d="M112 32L152 33" stroke-width="4" stroke-linecap="round"/><path d="M98 27L64 28" stroke-width="3.5" stroke-linecap="round"/>${KICK()}`,
+  back: `${W(22)}${BODY(30, 'up')}<path d="M100 34L62 35" stroke-width="3.5" stroke-linecap="round"/>${KICK()}`,
+  glide: `<path d="M2 4v58" stroke-width="3"/>${W(16)}${BODY(32)}<path d="M112 30L154 27M112 33L154 31" stroke-width="3.5" stroke-linecap="round"/>${AR(60, 52, 120, 52)}`,
+  board: `${W(20)}${BODY(32)}<path d="M112 31L140 29M112 34L140 32" stroke-width="3.5" stroke-linecap="round"/><rect x="138" y="22" width="18" height="16" rx="3" fill="none" stroke-width="2"/>${KICK(12, 32)}`,
+  drag: `${W(26)}${BODY(36)}<path d="M100 34L118 10L146 24" fill="none" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M104 26h40" stroke-width="1.5" stroke-dasharray="2 3"/><path d="M112 40L150 41" stroke-width="3.5" stroke-linecap="round"/>`,
+  catchup: `${W(18)}${BODY(30)}<path d="M112 28L152 27" stroke-width="3.5" stroke-linecap="round"/><path d="M150 34 C150 56 106 58 96 44 C90 36 104 30 112 32" fill="none" stroke-width="2" stroke-dasharray="4 3"/>${AR(140, 30, 150, 29)}`,
+  b3: `<ellipse cx="80" cy="36" rx="32" ry="9" fill="none" stroke-width="3"/><circle cx="118" cy="36" r="7" fill="currentColor"/><path d="M112 30L150 22M112 42L150 50" stroke-width="3" stroke-linecap="round"/>${TXT(40, 14, '1 · 2 · 3 BREATHE')}${AR(118, 26, 108, 16)}${AR(118, 46, 108, 58)}`,
+  scull: `<ellipse cx="70" cy="36" rx="32" ry="9" fill="none" stroke-width="3"/><circle cx="108" cy="36" r="7" fill="currentColor"/><path d="M104 31L138 26M104 41L138 46" stroke-width="3" stroke-linecap="round"/><path d="M138 26 c10 -8 10 8 0 0 c-10 -8 -10 8 0 0M138 46 c10 -8 10 8 0 0 c-10 -8 -10 8 0 0" fill="none" stroke-width="1.5"/>`,
+  bob: `${W(22)}<circle cx="80" cy="36" r="9" fill="currentColor"/><path d="M80 45v20M70 52h20" stroke-width="3" stroke-linecap="round"/><circle cx="92" cy="26" r="2" fill="none"/><circle cx="96" cy="16" r="3" fill="none"/><circle cx="90" cy="8" r="2" fill="none"/>`,
+  shadow: `<circle cx="60" cy="12" r="7" fill="currentColor"/><path d="M60 19L58 44M58 44L46 66M58 44L72 66" stroke-width="3.5" stroke-linecap="round"/><path d="M59 26L74 30L70 16M59 26L52 32L54 18" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M78 16h56" stroke-width="2" stroke-dasharray="4 3"/>${AR(126, 16, 140, 16)}`,
+  footwork: `<ellipse cx="50" cy="48" rx="7" ry="13" fill="none" stroke-width="2.5"/><ellipse cx="80" cy="30" rx="7" ry="13" fill="none" stroke-width="2.5"/>${AR(96, 30, 132, 30)}${AR(34, 48, 8, 48)}<path d="M80 12 a20 20 0 0 1 20 16" fill="none" stroke-width="1.5" stroke-dasharray="3 3"/>`
+};
+const CAP = { side: 'On your side, bottom arm long, roll to breathe', back: 'Face up, arms by your sides, small kicks', glide: 'Push off the wall and float, arms forward', board: 'Hold the board, kick from the hips', drag: 'Elbow high, fingertips skim the water', catchup: 'One hand waits in front for the other', b3: 'Top view: breathe left, then right', scull: 'Top view: small figure-8s with the hands', bob: 'Sink, hum out underwater, come up', shadow: 'Hands back to your cheek after each punch', footwork: 'Step in, step out, pivot' };
+const FIG_OF = { side: 'side', catchup: 'catchup', b3: 'b3', back: 'back', glide: 'glide', board: 'board', drag: 'drag', scull: 'scull' };
+function figKey(d) {
+  if (!d) return null;
+  if (d.looksLike && FIG[d.looksLike]) return d.looksLike;
+  const n = String(d.name || '').toLowerCase();
+  return /side/.test(n) ? 'side' : /catch|single|one.arm|6-1-6/.test(n) ? 'catchup' : /back/.test(n) ? 'back' : /glide|superman|streamline|push/.test(n) ? 'glide' : /board|kick/.test(n) ? 'board' : /drag|fingertip|zipper/.test(n) ? 'drag' : /scull/.test(n) ? 'scull' : /breath|every 3|bilateral/.test(n) ? 'b3' : /bob|exhale|bubble|hum/.test(n) ? 'bob' : /foot|ladder|step|pivot/.test(n) ? 'footwork' : /shadow|jab|cross|hook|punch|guard|hands|mirror/.test(n) ? 'shadow' : null;
+}
+const fig = (k, label) => k && FIG[k] ? `<figure class="figw"><svg class="fig" viewBox="0 2 160 62" role="img" aria-label="${esc((label ? label + ': ' : '') + CAP[k])}" stroke="currentColor" fill="none">${FIG[k]}</svg><figcaption class="lab m">${esc(CAP[k])}</figcaption></figure>` : '';
+const GEAR = { board: ['Kickboard'], side: ['Fins (optional, they help at first)'], back: ['Fins (optional)'], glide: [], catchup: [], b3: [], drag: [], scull: ['Pull buoy (optional)'] };
+function sessionGear(s) {
+  const g = new Set(['Goggles', 'Swim cap', 'Water bottle at the wall']);
+  s.drills.forEach((k) => (GEAR[k] || []).forEach((x) => g.add(x)));
+  if (s.extra) (s.extra.equipment || GEAR[figKey(s.extra)] || []).forEach((x) => g.add(x));
+  return [...g];
+}
+/* The Forerunner 165 can't load swim workouts, so the session goes to the phone calendar; its alert shows on the watch. */
+function icsFor(it, s) {
+  const d = parse(it.date), [hh, mm] = (S.prefs.poolTime || '18:00').split(':').map(Number);
+  const st = new Date(d.getFullYear(), d.getMonth(), d.getDate(), hh, mm), en = new Date(+st + s.min * 6e4);
+  const f = (x) => x.getFullYear() + pad(x.getMonth() + 1) + pad(x.getDate()) + 'T' + pad(x.getHours()) + pad(x.getMinutes()) + '00';
+  const drills = s.drills.map((k) => DRILLS[k].name.toLowerCase()).concat(s.extra ? [s.extra.name.toLowerCase()] : []);
+  const main = s.m.reps === 1 ? `${s.m.d} non-stop` : `${s.m.reps}x${s.m.d}${s.m.rest ? ' r' + s.m.rest + 's' : ''}`;
+  const title = `POOL ${s.total}m: WU ${s.warm} | 4x25 ${drills.join(', ')} | ${main} | 100 back`;
+  const notes = [`${s.B.name} block. ${s.why}`, `1. Warm-up: ${s.warm / 50} x 50 m easy`, ...drills.map((x, i) => `${i === 0 ? '2. Drills: ' : '   '}4 x 25 m ${x}`), `3. Main set: ${s.m.reps === 1 ? s.m.d + ' m non-stop' : s.m.reps + ' x ' + s.m.d + ' m, ' + s.m.rest + ' s rest'}. ${s.m.cue}`, '4. Easy finish: 100 m backstroke', 'Bring: ' + sessionGear(s).join(', ')].join('\n');
+  const e = (t) => t.replace(/[\\,;]/g, (c) => '\\' + c).replace(/\n/g, '\\n');
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//training-tracker//EN', 'BEGIN:VEVENT', 'UID:tt-' + it.date + '-pool@training-tracker', 'DTSTAMP:' + f(new Date()), 'DTSTART:' + f(st), 'DTEND:' + f(en), 'SUMMARY:' + e(title), 'DESCRIPTION:' + e(notes), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + e(title), 'TRIGGER:-PT5M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].map((l) => l.length <= 74 ? l : l.match(/.{1,73}/g).join('\r\n ')).join('\r\n');
 }
 
 /* ---------- plan ---------- */
@@ -374,61 +521,95 @@ function blockAt(date) {
   const n = pools().filter((h) => h.date < date).length;
   return { idx: Math.floor(n / 6) % 4, wk: Math.floor((n % 6) / 2) + 1 };
 }
+const aiDrills = (sp) => (D.aiDrills || []).filter((x) => x.sport === sp).slice().reverse();
+function drillFromText(sp, text) {
+  const t = (text || '').toLowerCase();
+  const pool = [
+    [/breath|air|gasp/, { name: 'Side kick', how: '6 × 25 m on your side, bottom arm forward, rolling just enough to breathe.', why: 'You wrote about breathing; this teaches breathing without lifting the head.' }],
+    [/sink|legs|hips|drag/, { name: 'Kick on your back', how: '4 × 25 m, arms by your sides, small fast kicks from the hips.', why: 'Sinking legs come from kicking from the knees; this fixes it without breathing stress.' }],
+    [/arm|shoulder|tired|pull/, { name: 'Catch-up', how: '4 × 25 m, one hand waits in front until the other arrives.', why: 'Tired arms usually mean a rushed stroke; catch-up slows and lengthens it.' }],
+    [/water up|nose|goggles|panic/, { name: 'Bobbing exhale', how: '3 × 10 bobs in the shallow end, humming out underwater.', why: 'Getting calm breathing out underwater makes every length easier.' }]
+  ];
+  const box = [
+    [/hand|drop|guard|chin/, { name: 'Hands-up shadowboxing', how: '3 × 2 min in front of a mirror; after every punch, touch your cheek with that glove.', why: 'Builds the habit your coach asked for, without a partner.' }],
+    [/foot|feet|step|balance|pivot/, { name: 'Ladder footwork', how: '3 × 2 min: step in, step out, pivot, in front of a line on the floor.', why: 'Footwork is the fastest thing to practise alone between classes.' }],
+    [/hip|cross|power|turn/, { name: 'Slow-motion cross', how: '3 × 20 slow crosses, pausing with the back heel turned and hip through.', why: 'Feeling the hip turn slowly makes it automatic at speed.' }],
+    [/breath|tired|gas|cardio/, { name: 'Breathing rounds', how: '3 × 2 min shadowboxing, breathing out sharply on every punch.', why: 'Breathing out on punches keeps you from gassing out in sparring.' }]
+  ];
+  const hit = (sp === 'pool' ? pool : box).find(([re]) => re.test(t));
+  return hit ? hit[1] : null;
+}
 const recentPain = () => S.prefs.painEase && D.hist.some((h) => h.logged && h.pain && h.pain !== 'no' && h.date >= ymd(addDays(TODAY, -10)));
 function poolSession(item) {
   const b = blockAt(item.date), B = BLOCKS[b.idx], ns = nonstopNow();
   let drills = B.drills.slice(), m = B.main(ns), warm = 200;
   if (item.adjusted) { drills = ['side', 'back', 'board']; m = Object.assign({}, m, { reps: Math.max(Math.min(m.reps, 3), m.reps - 2) }); }
   if (item.lighter) { warm = 150; m = Object.assign({}, m, m.reps === 1 ? { d: Math.round(m.d * .7 / 25) * 25 } : { reps: Math.max(2, Math.round(m.reps * .7)) }); }
-  const total = warm + 300 + m.reps * m.d + 100;
-  return { b, B, drills, m, warm, total, min: Math.round(total / 20), why: WHY[b.idx](ns) };
+  const inPlan = new Set(drills.map((k) => DRILLS[k].name.toLowerCase()));
+  const pin = S.prefs.pinned && !inPlan.has(String(S.prefs.pinned.name).toLowerCase()) ? S.prefs.pinned : null;
+  const extra = pin || (S.prefs.drills ? aiDrills('pool').find((x) => x.date >= ymd(addDays(TODAY, -28)) && !inPlan.has(String(x.name).toLowerCase())) : null);
+  const drillDist = 300 + (extra ? 100 : 0);
+  const total = warm + drillDist + m.reps * m.d + 100;
+  return { b, B, drills, m, warm, total, drillDist, extra, min: Math.round(total / 20), why: WHY[b.idx](ns) };
 }
 function buildPlan() {
-  const p = S.prefs, mon = monday(TODAY), nextMon = addDays(mon, 7);
-  const order = ['pool', 'boxing', 'run', 'cali'].filter((s) => p.sports[s]);
-  const tdays = p.days.map((on, i) => on ? i : -1).filter((i) => i >= 0);
-  const sportFor = (k) => order.length ? order[k % order.length] : null;
-  const thisW = [], nextW = [], used = new Set(tdays);
-  tdays.forEach((di, k) => {
-    const sp = sportFor(k), d = addDays(mon, di);
-    if (!sp) return;
-    if (d < TODAY) {
-      if (inRange(d, d).length) return;
-      let moved = null;
-      if (p.move) for (let j = dow(TODAY); j < 7; j++) if (!used.has(j)) { moved = j; used.add(j); break; }
-      if (moved !== null) thisW.push({ sport: sp, date: ymd(addDays(mon, moved)), tag: 'Moved', note: 'Missed on ' + DAYNAME[di] + ', moved here' });
-      else thisW.push({ sport: sp, date: ymd(d), tag: 'Missed' });
-    } else thisW.push({ sport: sp, date: ymd(d), tag: '' });
+  const p = S.prefs, mon = monday(TODAY), nextMon = addDays(mon, 7), ti = dow(TODAY);
+  const items = weekItems(mon).map((it, i) => Object.assign(it, { idx: i, week: ymd(mon) }));
+  const doneDays = {};
+  inRange(mon, TODAY).forEach((h) => { (doneDays[h.sport] = doneDays[h.sport] || []).push(dow(parse(h.date))); });
+  const thisW = [], taken = new Set();
+  const extra = [];
+  Object.keys(doneDays).forEach((sp) => {
+    const mine = items.filter((it) => it.sport === sp);
+    doneDays[sp].forEach((d) => {
+      const it = mine.find((x) => !x.done && x.day === d) || mine.find((x) => !x.done && x.day < ti) || mine.find((x) => !x.done);
+      if (it) it.done = true; else extra.push(sp);
+    });
+  });
+  extra.forEach(() => { const it = items.find((x) => !x.done && x.day < ti && !FIXED[x.sport]) || items.find((x) => !x.done && x.sport === 'pool') || items.find((x) => !x.done && !FIXED[x.sport]) || items.find((x) => !x.done); if (it) it.done = true; });
+  items.filter((it) => !it.done && it.day >= ti).forEach((it) => taken.add(it.day));
+  items.filter((it) => !it.done).forEach((it) => {
+    if (it.day >= ti) return thisW.push({ sport: it.sport, date: ymd(addDays(mon, it.day)), tag: '', idx: it.idx, week: it.week });
+    if (!p.move || FIXED[it.sport]) return;
+    for (let j = ti; j < 7; j++) if (!taken.has(j)) { taken.add(j); return thisW.push({ sport: it.sport, date: ymd(addDays(mon, j)), tag: 'Moved', note: `Planned for ${DAYNAME[it.day]}, moved here`, idx: it.idx, week: it.week }); }
   });
   thisW.sort((a, b) => a.date < b.date ? -1 : 1);
-  tdays.forEach((di, k) => { const sp = sportFor(k); if (sp) nextW.push({ sport: sp, date: ymd(addDays(nextMon, di)), tag: '' }); });
+  const nextW = weekItems(nextMon).map((it, i) => ({ sport: it.sport, date: ymd(addDays(nextMon, it.day)), tag: '', idx: i, week: ymd(nextMon) }));
   const lightThis = p.deload && isoWeek(mon) % 4 === 0, lightNext = p.deload && isoWeek(nextMon) % 4 === 0;
   let pain = recentPain() ? 2 : 0;
   const all = [...thisW, ...nextW];
   all.forEach((it, i) => {
     it.id = 'p' + i;
     it.lighter = it.date >= ymd(nextMon) ? lightNext : lightThis;
-    if (it.sport === 'pool' && it.tag !== 'Missed' && pain > 0) { it.adjusted = true; pain--; if (!it.tag) it.tag = 'Adjusted'; }
+    if (it.sport === 'pool' && pain > 0) { it.adjusted = true; pain--; if (!it.tag) it.tag = 'Adjusted'; }
     if (it.lighter && !it.tag) it.tag = 'Lighter';
   });
-  const first = thisW.find((x) => x.tag !== 'Missed' && x.date >= ymd(TODAY));
+  const first = thisW[0];
   if (first && !first.tag) first.tag = 'Next';
   return { thisW, nextW, lightNext, lightThis, all };
 }
+function editWeek(week, fn) {
+  const mon = parse(week);
+  const list = weekItems(mon).map((it) => ({ sport: it.sport, day: it.day }));
+  fn(list);
+  S.prefs.weekPlans[week] = list.sort((a, b) => a.day - b.day);
+  const cut = ymd(addDays(monday(TODAY), -7 * 26));
+  Object.keys(S.prefs.weekPlans).forEach((k) => { if (k < cut) delete S.prefs.weekPlans[k]; });
+  ui.edit = null; pushState(); gen();
+}
 const planLabel = (it) => it.sport === 'pool' ? { t: 'Pool · ' + poolSession(it).B.name, d: `${poolSession(it).min} min · ${poolSession(it).total} m · tap for the full session` } : ({ boxing: { t: 'Boxing class', d: 'With your coach · log it after' }, run: { t: 'Run', d: '30 min easy' }, cali: { t: 'Calisthenics', d: '30 min at home' } }[it.sport]);
 function consistency() {
-  const from = addDays(monday(TODAY), -84), to = addDays(monday(TODAY), -1);
-  const rates = [];
-  for (let i = 0; i < 7; i++) {
-    const n = inRange(from, to).filter((h) => dow(parse(h.date)) === i);
-    if (!n.length) continue;
-    rates.push({ i, sport: n[0].sport, rate: n.length / 12 });
+  const mon = monday(TODAY), miss = {};
+  let n = 0, met = 0;
+  for (let w = 1; w <= 8; w++) {
+    const m = addDays(mon, -7 * w); if (m < D.start) break;
+    n++; if (weekMet(m)) met++;
+    const t = weekTargets(m).min, d = weekDone(m);
+    Object.keys(t).forEach((k) => { if ((d[k] || 0) < t[k]) miss[k] = (miss[k] || 0) + 1; });
   }
-  if (rates.length < 2) return null;
-  rates.sort((a, b) => b.rate - a.rate);
-  const best = rates[0], worst = rates[rates.length - 1];
-  const what = (r) => r.sport === 'pool' ? 'swims' : 'classes';
-  return `In the last 12 weeks you made ${pct(clamp(best.rate, 0, 1))} of ${DAYNAME[best.i]} ${what(best)} but only ${pct(worst.rate)} of ${DAYNAME[worst.i]} ${what(worst)}.` + (worst.rate < .75 ? ` If ${DAYNAME[worst.i]} keeps slipping, move that session to a day that suits you better in Settings.` : ' Very steady, keep it up.');
+  if (n < 4) return null;
+  const worst = Object.entries(miss).sort((a, b) => b[1] - a[1])[0];
+  return `You reached your ${S.prefs.sessions} sessions in ${met} of the last ${n} weeks.` + (worst && worst[1] >= 2 ? ` ${SPORT_NAME[worst[0]]} was missing in ${worst[1]} of them.` : '');
 }
 
 /* ---------- goals & records ---------- */
@@ -437,7 +618,7 @@ function defaultGoals() {
   return [
     { id: 'g1', type: 'nonstop', name: 'Swim 1 km non-stop', target: 1000, by: f(110) },
     { id: 'g2', type: 'fast100', name: '100 m freestyle under 2:15', target: 135, by: f(50) },
-    { id: 'g3', type: 'boxing2', name: 'Boxing 2× a week, 8 weeks', target: 8, by: f(56) }
+    { id: 'g3', type: 'boxing1', name: 'Boxing every week, 8 weeks in a row', target: 8, by: f(63) }
   ];
 }
 function goalState(g) {
@@ -455,10 +636,10 @@ function goalState(g) {
     const rate = Math.max(.3, (old - now) / 8), real = weeks(Math.max(0, now - g.target) / rate);
     return { now: mmss(now), of: mmss(g.target), pct: clamp((first - now) / Math.max(1, first - g.target), 0, 1), real, rate: `about ${rate.toFixed(1)} s faster a week`, tip: real <= by ? 'On pace. Speed mostly comes from the catch block, still ahead.' : 'Speed comes from the catch block, still ahead. Expect a jump there rather than now.' };
   }
-  if (g.type === 'boxing2') {
-    const now = boxingStreak(2), real = weeks(g.target - now);
+  if (g.type === 'boxing2' || g.type === 'boxing1') {
+    const per = g.type === 'boxing1' ? 1 : 2, now = boxingStreak(per), real = weeks(g.target - now);
     if (now >= g.target) return { now: now + '', of: g.target + ' weeks', pct: 1, real: TODAY, rate: null, tip: 'Done. Keep the streak going, or set a bigger goal.' };
-    return { now: now + '', of: g.target + ' weeks', pct: now / g.target, real, rate: null, tip: now ? `${now} week${now > 1 ? 's' : ''} in a row with 2 classes. Missing one week resets it.` : 'Start with this week: two classes and the streak begins.' };
+    return { now: now + '', of: g.target + ' weeks', pct: now / g.target, real, rate: null, tip: now ? `${now} week${now > 1 ? 's' : ''} in a row with ${per === 1 ? 'a class' : '2 classes'}. Missing one week resets it.` : `Start with this week: ${per === 1 ? 'one class' : 'two classes'} and the streak begins.` };
   }
   return { now: g.now + '', of: g.target + ' ' + (g.unit || ''), pct: clamp((g.now - (g.start ?? 0)) / Math.max(1e-9, g.target - (g.start ?? 0)), 0, 1), real: null, tip: 'Log progress for 2 weeks and a realistic date appears here.' };
 }
@@ -483,18 +664,23 @@ function coachFor(s) {
     return {
       when: 'Before next class',
       technique: fb ? `Your coach said "${fb}". Shadowbox 3 × 2 min at home and think only about that.` : 'Ask your coach for one thing to fix next class; it will show up here as homework.',
-      intensity: pain ? `You logged ${s.where || 'some'} pain, so your next 2 pool sessions are kick-heavy.` : s.feel <= 2 ? 'Rough session. Keep the next pool session easy and get to bed early.' : (s.rounds >= 4 ? 'A lot of sparring for one class. Keep the next day easy.' : 'Felt fine. The plan stays as it is.')
+      intensity: pain ? `You logged ${s.where || 'some'} pain, so your next 2 pool sessions are kick-heavy.` : s.feel <= 2 ? 'Rough session. Keep the next pool session easy and get to bed early.' : (s.rounds >= 4 ? 'A lot of sparring for one class. Keep the next day easy.' : 'Felt fine. The plan stays as it is.'),
+      drill: drillFromText('boxing', [s.feedback, s.taught, s.notes].join(' '))
     };
   }
   const tried = (s.tried || '').trim();
   return {
     when: 'Next pool session',
     technique: s.result === 'worked' ? (tried ? `"${tried}" worked. Keep it in the main set every time now.` : 'It worked. Next session keeps the same drills one more time.') : s.result === 'partly' ? `${tried ? `"${tried}" partly worked. ` : ''}Do 2 more lengths of the first drill before the main set.` : 'Go back a step: slower, with 10 s more rest between lengths.',
-    intensity: pain ? 'Pain logged, so next sessions swap pull-heavy drills for kicking.' : s.planned === 'no' ? 'Session cut short. Next time starts from the same main set.' : s.feel >= 4 ? 'Felt good: 2 more lengths in the main set next time.' : s.feel <= 2 ? 'Felt hard: 2 fewer lengths and 10 s more rest next time.' : 'About right. Same distance next time.'
+    intensity: pain ? 'Pain logged, so next sessions swap pull-heavy drills for kicking.' : s.planned === 'no' ? 'Session cut short. Next time starts from the same main set.' : s.feel >= 4 ? 'Felt good: 2 more lengths in the main set next time.' : s.feel <= 2 ? 'Felt hard: 2 fewer lengths and 10 s more rest next time.' : 'About right. Same distance next time.',
+    drill: drillFromText('pool', [s.tried, s.notes].join(' '))
   };
 }
 
 /* ---------- views ---------- */
+const swipe = (inner, right, left = '') => `<div class="swr">${left ? `<div class="swa l">${left}</div>` : ''}<div class="swa r">${right}</div><div class="swf">${inner}</div></div>`;
+const swb = (act, label, attrs = '', alt = false) => `<button type="button" class="swb${alt ? ' alt' : ''}" data-act="${act}" ${attrs}>${label}</button>`;
+const hint = () => { try { if (localStorage.getItem('tt-swiped')) return ''; } catch (e) {} return '<p class="hint">← Swipe a row left for more</p>'; };
 const seg = (act, list, cur) => `<div class="seg" style="--n:${list.length}">${list.map(([v, l]) => `<button type="button" class="btn${v === cur ? ' on' : ''}" aria-pressed="${v === cur}" data-act="${act}" data-v="${esc(v)}">${esc(l)}</button>`).join('')}</div>`;
 const sw = (path, on, label) => `<div class="row" style="align-items:center"><span class="grow">${esc(label)}</span><button type="button" class="sw" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" data-act="tog" data-k="${path}"><span></span></button></div>`;
 const sec = (title, right = '') => `<div class="sec"><h2>${title}</h2>${right ? `<span class="lab">${right}</span>` : ''}</div>`;
@@ -511,25 +697,25 @@ function vOverview() {
   if (bad[0]) line += ` ${bad[0].m.name} is the weak spot this week.`;
   if (!rows.length) line = 'Not enough watch data yet to sum up your week.';
   if (I && I.weekLine) line = I.weekLine;
-  const P = buildPlan(), today = P.thisW.find((x) => x.date === ymd(TODAY) && x.tag !== 'Missed'), next = P.all.find((x) => x.date > ymd(TODAY) && x.tag !== 'Missed');
-  const rd = readiness(), done = inRange(mon, TODAY).length;
+  const P = buildPlan(), today = P.thisW.find((x) => x.date === ymd(TODAY)), next = P.all.find((x) => x.date > ymd(TODAY));
+  const rd = readiness(), wmet = weekMet(mon);
   const todayTitle = today ? planLabel(today).t : 'Rest day';
   const todayBtn = today && today.sport === 'pool' ? `<button type="button" class="btn fill wide" data-act="openPool" data-id="${today.id}">Open today's session</button>` : today && today.sport === 'boxing' ? `<button type="button" class="btn wide" data-act="logBoxing">Log after class</button>` : '';
   return `<div class="head"><div><h1 class="big">Overview</h1><div class="sub">${DAYNAME[dow(TODAY)]} ${dm(TODAY)} · week ${isoWeek(TODAY)}</div></div>
 <a href="#prefs" aria-label="Settings" style="width:44px;height:44px;display:flex;align-items:center;justify-content:center;margin-right:-10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a></div>
 <p class="d" style="margin:10px 0 0;display:flex;gap:6px;align-items:center">${SPARK}<span>${live() ? 'marks text Claude writes.' + (D.ai ? '' : ' AI is off until you add your Mistral key.') : 'marks text Claude writes. Demo: random data, simple rules for now.'}</span></p>
-${loading ? '<p class="panel" style="margin-top:16px">Loading your data…</p>' : ''}${live() && !D.hist.length && !D.days.length && !loading ? '<p class="panel" style="margin-top:16px">Connected. Nothing from Garmin yet: it arrives after the first sync. You can run one from Settings.</p>' : ''}
-<section class="hero" aria-label="Today"><div class="top"><span class="lab">Today</span><span class="lab">${done >= S.prefs.sessions ? `${done} sessions · week met ✓` : `${done} of ${S.prefs.sessions} sessions this week`}</span></div>
+${loading ? '<p class="panel" style="margin-top:16px">Loading your data…</p>' : ''}${dropouts().map((x) => `<section class="panel"><div class="t">${x.missed} ${x.sp === 'boxing' ? 'classes' : x.sp === 'pool' ? 'swims' : 'sessions'} in a row missed</div><p class="d" style="margin:4px 0 0">No ${SPORT_NAME[x.sp].toLowerCase()} since ${dm(parse(x.last))}. Still doing it? Your answer changes the plan.</p><div class="seg" style="--n:3;margin-top:12px"><button type="button" class="btn" data-act="ckKeep" data-v="${x.sp}">Still going</button><button type="button" class="btn" data-act="ckPause" data-v="${x.sp}">A break</button><button type="button" class="btn" data-act="ckStop" data-v="${x.sp}">Stopped</button></div></section>`).join('')}${live() && !D.hist.length && !D.days.length && !loading ? '<p class="panel" style="margin-top:16px">Connected. Nothing from Garmin yet: it arrives after the first sync. You can run one from Settings.</p>' : ''}
+<section class="hero" aria-label="Today"><div class="top"><span class="lab">Today</span><span class="lab">${esc(weekLine(mon))}${wmet ? ' ✓' : ''}</span></div>
 <div class="body"><div class="num" style="font-size:30px;line-height:1.05;text-transform:uppercase">${esc(todayTitle)}</div>
 <div class="t" style="margin-top:10px">${rd.label}</div><div class="d">${esc(rd.detail)}</div>
 ${!today && next ? `<div class="d" style="margin-top:8px">Next: ${esc(planLabel(next).t)}, ${DAYNAME[dow(parse(next.date))]}.</div>` : ''}${todayBtn}</div></section>
-<section class="panel">${aiHead('This week')}<p style="margin:0">${esc(line)}</p></section>
+${line ? `<section class="panel">${aiHead('This week')}<p style="margin:0">${esc(line)}</p></section>` : ''}
 ${S.prefs.review ? `<a href="#review" class="row" style="border:1.5px solid var(--ink);padding:0 14px;min-height:52px;align-items:center;margin-top:12px"><span class="grow t">Week ${isoWeek(lastMon)} review</span><span class="lab">${weekMet(lastMon) ? 'Goal met ✓' : 'Not met'} ›</span></a>` : ''}
 ${sec('Your body', 'last 7 days vs your normal')}
 ${rows.length ? rows.map((r) => `<div class="met"><div class="mh"><span class="t">${esc(r.m.name)}</span><span><span class="num" style="font-size:26px">${r.a.toFixed(r.m.dec)}</span>${r.m.unit ? ` <span class="d">${r.m.unit}</span>` : ''}</span></div>
 <div class="mr"><span class="d">${esc(r.m.desc)}</span><span class="lab" style="white-space:nowrap;padding-top:2px">${r.v}</span></div>
-${spark(weekly(r.m.k, 12))}<div class="lab m" style="display:flex;justify-content:space-between;font-size:10px;margin:-4px 0 10px"><span>12 weeks ago</span><span>normal ${r.b.toFixed(r.m.dec)}</span><span>now</span></div>
-${ai((I && I.metrics && I.metrics[r.m.k]) || metricInsight(r.m), '')}</div>`).join('') : '<p class="d">No metrics switched on. Pick some in Settings.</p>'}`;
+${spark(weekly(r.m.k, 12))}<div class="lab m" style="display:flex;justify-content:space-between;font-size:10px;margin:-4px 0 ${insightFor(r.m.k) ? 10 : 0}px"><span>12 weeks ago</span><span>normal ${r.b.toFixed(r.m.dec)}</span><span>now</span></div>
+${insightFor(r.m.k) ? ai(insightFor(r.m.k), '') : ''}</div>`).join('') : '<p class="d">No metrics switched on. Pick some in Settings.</p>'}`;
 }
 
 function vTraining() {
@@ -552,13 +738,35 @@ function vTraining() {
     }
   }
   const I = freshInsights(), P = buildPlan(), cons = (I && I.consistency) || consistency();
+  const editor = (it) => {
+    const thisWeek = it.week === ymd(monday(TODAY)), mon = parse(it.week);
+    const chips = DOW.map((dn, i) => { const past = thisWeek && i < dow(TODAY), cur = dow(parse(it.date)) === i; return `<button type="button" class="btn${cur ? ' on' : ''}" style="padding:0;font-size:12px" aria-pressed="${cur}"${past ? ' disabled' : ''} data-act="moveTo" data-v="${i}">${dn}</button>`; }).join('');
+    return `<div class="panel" style="margin:0 0 8px"><div class="lab m">Move this ${it.sport === 'pool' ? 'swim' : it.sport === 'boxing' ? 'class' : 'session'} to</div>
+<div class="seg" style="--n:7;margin-top:8px">${chips}</div>
+<div class="seg" style="--n:2;margin-top:10px"><button type="button" class="btn" data-act="skipItem">Skip this week</button><button type="button" class="btn" data-act="cancelEdit">Cancel</button></div>
+<p class="d" style="margin:10px 0 0">Only changes the week of ${dm(mon)}. Your usual days stay in Settings.</p></div>`;
+  };
   const row = (it) => {
-    const d = parse(it.date), L = planLabel(it);
+    const d = parse(it.date), L = planLabel(it), key = it.week + ':' + it.idx;
     const tag = it.tag ? `<span class="tag${it.tag === 'Next' ? ' inv' : ''}">${it.tag}</span>` : '';
     const inner = `<span class="day lab">${short(d)}</span><span class="grow"><span class="t" style="display:block">${esc(L.t)}</span><span class="d" style="display:block">${esc(it.note || L.d)}</span></span>${tag}`;
-    if (it.sport === 'pool') return `<button type="button" class="row" data-act="openPool" data-id="${it.id}">${inner}</button>`;
-    if (it.sport === 'boxing') return `<button type="button" class="row" data-act="logBoxing">${inner}</button>`;
-    return `<div class="row">${inner}</div>`;
+    const main = it.sport === 'pool' ? `<button type="button" class="row" data-act="openPool" data-id="${it.id}">${inner}</button>` : it.sport === 'boxing' ? `<button type="button" class="row" data-act="logBoxing">${inner}</button>` : `<div class="row">${inner}</div>`;
+    return swipe(main, swb('editPlan', 'Move', `data-k="${key}"`, true) + swb('skipPlan', 'Skip', `data-k="${key}"`)) + (ui.edit === key ? editor(it) : '');
+  };
+  const resetBtn = (mon) => S.prefs.weekPlans[ymd(mon)] ? `<button type="button" class="btn" style="min-height:36px;margin-top:10px;font-size:12px;border-width:1px" data-act="resetWeek" data-v="${ymd(mon)}">Back to my usual days</button>` : '';
+  const adder = (mon) => {
+    const wk = ymd(mon);
+    if (ui.addFor !== wk) return `<button type="button" class="btn" style="min-height:36px;margin:10px 8px 0 0;font-size:12px;border-width:1px" data-act="addSess" data-v="${wk}">+ Add a session</button>`;
+    const sps = activeSports(), sp = sps.includes(ui.addSport) ? ui.addSport : sps[0];
+    return `<div class="panel"><div class="lab m">Add a session to the week of ${dm(mon)}</div><div style="margin-top:8px">${seg('addSport', sps.map((k) => [k, SPORT_NAME[k]]), sp)}</div>
+<div class="seg" style="--n:7;margin-top:8px">${DOW.map((dn, i) => `<button type="button" class="btn" style="padding:0;font-size:12px"${addDays(mon, i) < TODAY ? ' disabled' : ''} data-act="addDay" data-v="${i}">${dn}</button>`).join('')}</div>
+<button type="button" class="btn wide" style="min-height:40px;margin-top:10px" data-act="cancelAdd">Cancel</button></div>`;
+  };
+  const recent = D.hist.filter((h) => h.date >= ymd(addDays(TODAY, -42)) && h.date <= ymd(TODAY)).slice(-8).reverse();
+  const recRow = (h) => {
+    const logged = h.logged === true;
+    const inner = `<button type="button" class="row" data-act="openLog" data-id="${esc(h.id)}"><span class="day lab">${short(parse(h.date))}</span><span class="grow"><span class="t" style="display:block">${SPORT_NAME[h.sport] || h.sport}${h.sport === 'pool' && h.dist ? ' · ' + h.dist + ' m' : h.min ? ' · ' + h.min + ' min' : ''}</span><span class="d" style="display:block">${logged ? `Felt ${h.feel}/5${h.manual ? ' · logged by hand' : ' · from your watch'}` : 'Not logged yet · tap to log'}</span></span>${logged ? '' : '<span class="tag inv">Log</span>'}</button>`;
+    return swipe(inner, swb('openLog', logged ? 'Edit' : 'Log', `data-id="${esc(h.id)}"`, true) + (logged || h.manual ? swb('delLog', 'Delete', `data-id="${esc(h.id)}"`) : ''));
   };
   const rest = (list, mon) => { const on = new Set(list.map((x) => dow(parse(x.date)))); const r = DOW.filter((_, i) => !on.has(i) && addDays(mon, i) >= TODAY); return r.length ? `<p class="d" style="margin:12px 0 0">Rest days: ${r.join(', ')}</p>` : ''; };
   return `<div class="head"><div><h1 class="big">Training</h1><div class="sub">Your weeks and what's next</div></div><a href="#drills" class="lab" style="padding:12px 0">Drills ›</a></div>
@@ -569,11 +777,14 @@ ${cells.join('')}<span class="l" style="grid-row:9;grid-column:1">✓</span>${wk
 <div class="legend lab"><span><i style="background:var(--ink)"></i>Hard</span><span><i class="dots"></i>Easy</span><span><i style="height:5px;background:var(--ink)"></i>Week met</span></div></section>
 ${cons ? `<section class="panel">${aiHead()}<p style="margin:0">${esc(cons)}</p></section>` : ''}
 ${sec('Rest of this week', P.lightThis ? 'Lighter week' : '')}
-${P.thisW.filter((x) => x.date >= ymd(TODAY) || x.tag === 'Missed').map(row).join('') || '<p class="d">Nothing left this week. Enjoy the rest.</p>'}${rest(P.thisW, monday(TODAY))}
+<p class="d" style="margin:10px 0 0">${esc(weekLine(monday(TODAY)))}${weekMet(monday(TODAY)) ? ' · week met ✓' : ''}</p>
+${P.thisW.map(row).join('') || '<p class="d">Nothing left this week. Enjoy the rest.</p>'}${rest(P.thisW, monday(TODAY))}${hint()}${adder(monday(TODAY))}${resetBtn(monday(TODAY))}
 ${sec('Next week', P.lightNext ? 'Lighter week' : '')}
-${P.nextW.map(row).join('') || '<p class="d">No training days set. Pick them in Settings.</p>'}
+${P.nextW.map(row).join('') || '<p class="d">Nothing planned. Set your weekly plan in Settings.</p>'}${adder(addDays(monday(TODAY), 7))}${resetBtn(addDays(monday(TODAY), 7))}
 ${P.lightNext ? `<div style="margin-top:12px">${ai('Every 4th week is lighter, about a third less, so the work can sink in.')}</div>` : ''}
-${S.notes.length ? `${sec('Added from your logs')}${S.notes.slice(-4).reverse().map((n) => `<div class="row">${ai(n, 'grow')}</div>`).join('')}` : ''}`;
+${sec('Recent sessions', 'last 6 weeks')}${recent.map(recRow).join('') || '<p class="d">Nothing yet. Sessions from your watch and the ones you log show up here.</p>'}
+<button type="button" class="btn" style="min-height:36px;margin-top:10px;font-size:12px;border-width:1px" data-act="logManual">+ Log a session by hand</button>
+${S.notes.length ? `${sec('Added from your logs')}${S.notes.map((n, i) => [n, i]).slice(-6).reverse().map(([n, i]) => swipe(`<div class="row">${ai(n, 'grow')}</div>`, swb('delNote', 'Delete', `data-v="${i}"`))).join('')}` : ''}`;
 }
 
 function vPool() {
@@ -597,19 +808,32 @@ function vPool() {
 ${it.adjusted ? `<p style="margin:10px 0 0"><span class="tag inv">Adjusted</span> More kicking and fewer pull-heavy lengths, because you logged pain recently.</p>` : ''}
 ${it.lighter ? `<p style="margin:10px 0 0"><span class="tag">Lighter</span> Lighter week: shorter warm-up and main set.</p>` : ''}</section>
 ${set(1, 'Warm-up', s.warm, rep(`${s.warm / 50} × 50 m easy`, '20 s rest', 'Any stroke. Just get loose.'))}
-${set(2, 'Technique drills', 300, s.drills.map((k) => rep(`4 × 25 m ${DRILLS[k].name.toLowerCase()}`, '20 s rest', DRILLS[k].cue)).join(''))}
+${sec('Bring')}<div class="chips">${sessionGear(s).map((x) => `<span class="tag" style="font-size:12px;padding:3px 6px">${esc(x)}</span>`).join('')}</div>
+${set(2, 'Technique drills', s.drillDist, s.drills.map((k) => rep(`4 × 25 m ${DRILLS[k].name.toLowerCase()}`, '20 s rest', esc(DRILLS[k].cue) + fig(FIG_OF[k], DRILLS[k].name))).join('') + (s.extra ? `<div class="rep"><div class="rh"><span class="t">4 × 25 m ${esc(s.extra.name.toLowerCase())}</span><span class="lab m">20 s rest</span></div><div style="margin-top:2px">${ai(s.extra.how + ' ' + (s.extra.why || ''), 'd')}</div>${fig(figKey(s.extra), s.extra.name)}</div>` : ''))}
 ${set(3, 'Main set', s.m.reps * s.m.d, rep(s.m.reps === 1 ? `${s.m.d} m freestyle non-stop` : `${s.m.reps} × ${s.m.d} m freestyle`, s.m.rest ? `${s.m.rest} s rest` : '', s.m.cue))}
 ${set(4, 'Easy finish', 100, rep('100 m backstroke', '', 'Relaxed, long strokes.'))}
 <p class="d" style="margin:18px 0 0">Rest longer if you need to. Doing the drills well matters more than the clock.</p>
+<button type="button" class="btn wide" data-act="ics" data-id="${it.id}">Add to calendar · alert on your watch</button>
+<p class="d" style="margin:8px 0 0">Your Forerunner 165 can't load swim workouts, so this puts the whole session in the alert of a calendar event at ${esc(S.prefs.poolTime || '18:00')} (change the time in Settings).</p>
 <div class="seg" style="--n:2;margin-top:18px"><a href="#drills" class="btn">Drill library</a><button type="button" class="btn fill" data-act="logPool">Log this session</button></div>`;
 }
 
 function latestUnlogged(sp) { return D.hist.filter((h) => h.sport === sp && !h.logged).pop(); }
+function suggestedDate(sp) {
+  const mon = monday(TODAY), items = weekItems(mon).filter((it) => it.sport === sp && addDays(mon, it.day) <= TODAY).reverse();
+  for (const it of items) { const d = ymd(addDays(mon, it.day)); if (!D.hist.some((h) => h.sport === sp && h.date === d)) return d; }
+  return ymd(TODAY);
+}
 function vLog() {
-  const sp = ui.logSport, f = ui.form, s = latestUnlogged(sp);
+  const f = ui.form, editing = ui.editId ? D.hist.find((h) => h.id === ui.editId) : null;
+  const sp = editing ? editing.sport : ui.logSport, s = editing || latestUnlogged(sp);
+  const datePick = !s || (editing && editing.manual);
+  if (datePick && !f.date) f.date = editing ? editing.date : suggestedDate(sp);
+  const dchip = (d, l) => `<button type="button" class="btn${f.date === d ? ' on' : ''}" aria-pressed="${f.date === d}" data-act="f-date" data-v="${d}">${l}</button>`;
+  const dates = datePick ? `<span class="q">When was it?</span><div class="seg" style="--n:3">${dchip(ymd(TODAY), 'Today')}${dchip(ymd(addDays(TODAY, -1)), 'Yesterday')}<input id="ldate" class="fld" type="date" aria-label="Pick a date" max="${ymd(TODAY)}" value="${esc(f.date)}"></div>` : '';
   const savedS = ui.saved && D.hist.find((h) => h.id === ui.saved);
-  const head = s ? `<div class="t">${DAYNAME[dow(parse(s.date))]} ${dm(parse(s.date))} · ${sp === 'pool' ? 'Pool' : 'Boxing class'}</div><div class="d">${sp === 'pool' ? `${s.dist} m · ${s.min} min` : `${s.min} min`} · avg heart rate ${s.hr} · from Garmin</div>`
-    : `<div class="t">Today · ${sp === 'pool' ? 'Pool' : 'Boxing class'}</div><div class="d">No new session from Garmin yet, so this logs one for today.</div>`;
+  const head = s && !s.manual ? `<div class="t">${DAYNAME[dow(parse(s.date))]} ${dm(parse(s.date))} · ${sp === 'pool' ? 'Pool' : 'Boxing class'}</div><div class="d">${sp === 'pool' ? `${s.dist} m · ${s.min} min` : `${s.min} min`} · avg heart rate ${s.hr} · from Garmin</div>`
+    : `<div class="t">${sp === 'pool' ? 'Pool' : 'Boxing class'} · logged by hand</div><div class="d">${sp === 'boxing' ? 'Boxing is logged here, not from your watch.' : 'No new swim from Garmin yet, so this logs one by hand.'}</div>`;
   const boxing = `<label class="q" for="taught">What did your coach work on?</label><textarea id="taught" class="fld" data-f="taught" placeholder="e.g. slipping the jab, pivot after the hook">${esc(f.taught)}</textarea>
 <label class="q" for="fb">Your coach's feedback to you</label><input id="fb" class="fld" type="text" data-f="feedback" value="${esc(f.feedback)}" placeholder="e.g. right hand drops when I jab">
 <div style="display:flex;justify-content:space-between;align-items:center;margin-top:26px"><span class="t">Rounds sparred</span><div class="step"><button type="button" class="btn" aria-label="Fewer rounds" data-act="rounds" data-v="-1">−</button><span class="num" style="font-size:26px;width:28px;text-align:center">${f.rounds}</span><button type="button" class="btn" aria-label="More rounds" data-act="rounds" data-v="1">+</button></div></div>`;
@@ -618,41 +842,56 @@ function vLog() {
 <span class="q">Did it work?</span>${seg('f-result', [['worked', 'Worked'], ['partly', 'Partly'], ['no', "Didn't"]], f.result)}
 <label class="q" for="ns">Longest swim without stopping today (m)</label><input id="ns" class="fld" type="number" inputmode="numeric" data-f="nonstop" value="${esc(f.nonstop !== '' ? f.nonstop : (s && s.nonstop) || '')}" placeholder="e.g. 200">
 <p class="d" style="margin:6px 0 0">Filled in from your watch when it can tell. Fix it if it's wrong.</p>`;
+  const notes = `<label class="q" for="notes">Anything you noticed?</label><textarea id="notes" class="fld" data-f="notes" placeholder="${sp === 'pool' ? 'e.g. legs sink when I breathe, arms tired after 100 m' : 'e.g. gassed out in round 2, left foot keeps crossing'}">${esc(f.notes)}</textarea>
+<p class="d" style="margin:6px 0 0">Claude reads this to pick a drill for you.</p>`;
   const card = savedS ? (() => { const c = savedS.advice || coachFor(savedS); return `<section class="panel" style="margin-top:28px">${aiHead('Claude suggests · ' + c.when)}
 <div class="lab m">Technique</div><p style="margin:2px 0 0">${esc(c.technique)}</p>
 <div class="lab m" style="margin-top:14px">Intensity</div><p style="margin:2px 0 0">${esc(c.intensity)}</p>
+${c.drill ? `<div class="lab m" style="margin-top:14px">Drill to try · ${esc(c.drill.name)}</div><p style="margin:2px 0 0">${esc(c.drill.how)}</p><p class="d" style="margin:4px 0 0">${esc(c.drill.why)}</p><p class="d" style="margin:6px 0 0">Saved to your drill library${savedS.sport === 'pool' ? ', and added to your next pool session' : ''}.</p>` : ''}
 <div class="seg" style="--n:2;margin-top:16px"><button type="button" class="btn fill" data-act="addNote">Add to plan</button><button type="button" class="btn" data-act="dismiss">Not now</button></div>
 ${live() && savedS.adviceSource !== 'mistral' ? '<p class="d" style="margin:10px 0 0">Simple rules this time: Claude was unavailable.</p>' : ''}</section>`; })() : '';
-  return `<h1 class="big">Log</h1><div class="sub">Right after your session, about 30 seconds</div>
-<div style="margin-top:22px">${seg('sport', [['boxing', 'Boxing'], ['pool', 'Pool']], sp)}</div>
+  return `<h1 class="big">${editing ? 'Edit log' : 'Log'}</h1><div class="sub">${editing ? `${DAYNAME[dow(parse(editing.date))]} ${dm(parse(editing.date))} · ${SPORT_NAME[sp]}` : 'Right after your session, about 30 seconds'}</div>
+${editing ? `<button type="button" class="btn" style="min-height:36px;margin-top:14px;font-size:12px;border-width:1px" data-act="cancelEditLog">Cancel editing</button>` : `<div style="margin-top:22px">${seg('sport', [['boxing', 'Boxing'], ['pool', 'Pool']], sp)}</div>`}
 <div style="border-top:2px solid var(--ink);border-bottom:1px solid var(--rule);padding:12px 0;margin-top:18px">${head}</div>
 <span class="q">How did you feel?</span>${seg('f-feel', [1, 2, 3, 4, 5].map((n) => [String(n), String(n)]), String(f.feel))}
 <div class="lab m" style="display:flex;justify-content:space-between;margin-top:6px"><span>Awful</span><span>Great</span></div>
+${dates}
 ${sp === 'boxing' ? boxing : pool}
+${notes}
 <span class="q">Any pain?</span>${seg('f-pain', [['no', 'No'], ['bit', 'A bit'], ['yes', 'Yes']], f.pain)}
 ${f.pain !== 'no' ? `<div class="chips">${['shoulder', 'wrist', 'knee', 'back', 'other'].map((w) => `<button type="button" class="btn${f.where === w ? ' on' : ''}" aria-pressed="${f.where === w}" data-act="f-where" data-v="${w}">${w}</button>`).join('')}</div><p class="d" style="margin:10px 0 0">Your next 2 pool sessions go easier on it. If it lasts more than a week, see a physio.</p>` : ''}
-<button type="button" class="btn fill wide" style="margin-top:28px" data-act="saveLog"${ui.thinking ? ' disabled' : ''}>${ui.thinking ? 'Saving…' : 'Save'}</button>
+<button type="button" class="btn fill wide" style="margin-top:28px" data-act="saveLog"${ui.thinking ? ' disabled' : ''}>${ui.thinking ? 'Saving…' : editing ? 'Save changes' : 'Save'}</button>
+${editing && (editing.logged === true || editing.manual) ? `<button type="button" class="btn wide" data-act="delLog" data-id="${esc(editing.id)}">${editing.manual ? 'Delete this session' : 'Delete this log'}</button>` : ''}
 ${ui.thinking ? `<section class="panel" style="margin-top:28px">${aiHead('Claude is reading your session…')}<p class="d" style="margin:0">This takes a few seconds.</p></section>` : card}`;
 }
 
+function goalFormHtml() {
+  const g = ui.goalForm && ui.goalForm !== 'new' ? S.goals.find((x) => x.id === ui.goalForm) : null, custom = !g || !g.type;
+  const tLabel = g && g.type === 'fast100' ? 'Target time (seconds, 135 = 2:15)' : g && g.type === 'nonstop' ? 'Target (m)' : g && /boxing/.test(g.type) ? 'Weeks in a row' : 'Target';
+  return `<form id="goalForm" class="panel"><div class="t">${g ? 'Edit goal' : 'New goal'}</div>
+<label class="q" for="gn">What do you want to do?</label><input id="gn" class="fld" required value="${esc(g ? g.name : '')}" placeholder="e.g. 20 push-ups in a row">
+<div class="seg" style="--n:${custom ? 3 : 1}">${custom ? `<div><label class="q" for="gnow">Now</label><input id="gnow" class="fld" type="number" inputmode="decimal" required value="${g ? esc(g.now) : ''}"></div>` : ''}<div><label class="q" for="gt">${tLabel}</label><input id="gt" class="fld" type="number" inputmode="decimal" required value="${g ? esc(g.target) : ''}"></div>${custom ? `<div><label class="q" for="gu">Unit</label><input id="gu" class="fld" placeholder="reps" value="${esc(g ? g.unit || '' : '')}"></div>` : ''}</div>
+<label class="q" for="gby">By when?</label><input id="gby" class="fld" type="date" required value="${g ? g.by : ymd(addDays(TODAY, 60))}">
+<div class="seg" style="--n:2;margin-top:18px"><button class="btn fill" type="submit">${g ? 'Save' : 'Add goal'}</button><button class="btn" type="button" data-act="cancelGoal">Cancel</button></div></form>`;
+}
 function vGoals() {
   const gs = S.goals.map((g) => ({ g, st: goalState(g) }));
   const on = gs.filter((x) => x.st.real && x.st.real <= parse(x.g.by)).length;
-  const form = ui.addGoal ? `<form id="goalForm" class="panel"><div class="t">New goal</div>
-<label class="q" for="gn">What do you want to do?</label><input id="gn" class="fld" required placeholder="e.g. 20 push-ups in a row">
-<div class="seg" style="--n:3"><div><label class="q" for="gnow">Now</label><input id="gnow" class="fld" type="number" inputmode="decimal" required></div><div><label class="q" for="gt">Target</label><input id="gt" class="fld" type="number" inputmode="decimal" required></div><div><label class="q" for="gu">Unit</label><input id="gu" class="fld" placeholder="reps"></div></div>
-<label class="q" for="gby">By when?</label><input id="gby" class="fld" type="date" required value="${ymd(addDays(TODAY, 60))}">
-<div class="seg" style="--n:2;margin-top:18px"><button class="btn fill" type="submit">Add goal</button><button class="btn" type="button" data-act="cancelGoal">Cancel</button></div></form>` : `<button type="button" class="btn wide" data-act="newGoal">+ New goal</button>`;
-  return `<h1 class="big">Goals</h1><div class="sub">${gs.length} goals · ${on} on track</div>
-${gs.map(({ g, st }) => {
+  const card = ({ g, st }) => {
     const ok = st.real && st.real <= parse(g.by);
-    return `<section style="margin-top:34px"><div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding-bottom:8px;border-bottom:2px solid var(--ink)"><h2 style="margin:0;font-size:17px;font-weight:800">${esc(g.name)}</h2><span class="tag${ok ? ' inv' : ''}">${st.real ? (ok ? 'On track' : 'Behind') : 'New'}</span></div>
+    if (ui.goalForm === g.id) return `<div style="margin-top:24px">${goalFormHtml()}</div>`;
+    const body = `<section style="padding:18px 0 16px"><div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding-bottom:8px;border-bottom:2px solid var(--ink)"><h2 style="margin:0;font-size:17px;font-weight:800">${esc(g.name)}</h2><span class="tag${ok ? ' inv' : ''}">${st.real ? (ok ? 'On track' : 'Behind') : 'New'}</span></div>
 <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:12px"><span><span class="num" style="font-size:34px">${esc(st.now)}</span> <span class="d">of ${esc(st.of)}</span></span><span class="lab">${Math.round(st.pct * 100)}%</span></div>
 <div class="bar dots" role="img" aria-label="${Math.round(st.pct * 100)}% done"><span style="width:${clamp(st.pct, 0, 1) * 100}%"></span></div>
 <div class="d" style="margin-top:10px">${st.real ? `You set <b style="color:var(--ink)">${dmy(parse(g.by))}</b>. ${(st.real - TODAY) / 864e5 > 730 ? 'At your current pace it is more than 2 years away' : `Realistic at your pace: <b style="color:var(--ink)">${dmy(st.real)}</b>`}${st.rate ? `, ${st.rate}` : ''}.` : `You set ${dmy(parse(g.by))}.`}</div>
 <div style="margin-top:10px">${ai((freshInsights() && freshInsights().goalTips && freshInsights().goalTips[g.id]) || st.tip, '')}</div>
-${g.type ? '' : `<button type="button" class="btn" style="min-height:36px;margin-top:10px;font-size:12px;border-width:1px" data-act="delGoal" data-id="${g.id}">Remove goal</button>`}</section>`;
-  }).join('')}${form}
+<div style="display:flex;gap:8px;margin-top:12px">${g.type ? '' : `<button type="button" class="btn" style="min-height:36px;font-size:12px;border-width:1px" data-act="goalNow" data-id="${g.id}">Update progress</button>`}<button type="button" class="btn" style="min-height:36px;font-size:12px;border-width:1px" data-act="editGoal" data-id="${g.id}">Edit</button><button type="button" class="btn" style="min-height:36px;font-size:12px;border-width:1px" data-act="delGoal" data-id="${g.id}">Delete</button></div></section>`;
+    return swipe(body, swb('editGoal', 'Edit', `data-id="${g.id}"`, true) + swb('delGoal', 'Delete', `data-id="${g.id}"`));
+  };
+  return `<div class="head"><div><h1 class="big">Goals</h1><div class="sub">${gs.length} goal${gs.length === 1 ? '' : 's'} · ${on} on track</div></div><button type="button" class="lab" style="background:none;border:0;padding:12px 0;color:var(--ink);cursor:pointer" data-act="newGoal">+ Add</button></div>
+${ui.goalForm === 'new' ? goalFormHtml() : ''}
+<div style="margin-top:12px">${gs.map(card).join('') || '<p class="d">No goals yet. Add one: a distance, a time, a streak, anything you can count.</p>'}</div>${gs.length ? hint() : ''}
+${ui.goalForm === 'new' ? '' : '<button type="button" class="btn wide" data-act="newGoal">+ New goal</button>'}
 ${sec('Personal records')}
 ${records().map((r) => `<div class="row" style="align-items:baseline"><span class="grow">${r.what}</span><span class="t">${r.value}</span><span class="lab m" style="width:56px;text-align:right">${r.date ? dm(parse(r.date)) : 'now'}</span></div>`).join('')}`;
 }
@@ -667,23 +906,22 @@ function vReview() {
   if (weekNs > prevNs) well.push(`${weekNs} m non-stop in the pool, ${weekNs - prevNs} m more than ever before.`);
   const feels = ss.filter((s) => s.feel).map((s) => s.feel);
   if (feels.length) well.push(`Sessions felt ${avg(feels).toFixed(1)} out of 5 on average.`);
-  if (!well.length) well.push(ss.length ? 'You showed up, which is most of it.' : 'Nothing logged. A quiet week is fine now and then.');
+
   METRICS.filter((m) => m.better && S.prefs.metrics[m.k]).forEach((m) => { const [a, b] = metric(m.k, mon, sun); if ((a - b) / b * m.better < -.04) watch.push(`${m.name} was ${a.toFixed(m.dec)}${m.unit ? ' ' + m.unit : ''}, worse than your normal ${b.toFixed(m.dec)}.`); });
   ss.filter((s) => s.pain && s.pain !== 'no').forEach((s) => watch.push(`${s.where ? s.where[0].toUpperCase() + s.where.slice(1) : 'Some'} pain logged after ${s.sport === 'pool' ? 'the pool' : 'boxing'} on ${DAYNAME[dow(parse(s.date))]}.`));
-  if (!watch.length) watch.push('Nothing to worry about.');
+
   const P = buildPlan(), nextPool = P.nextW.find((x) => x.sport === 'pool');
   if (nextPool) change.push(`Pool continues with the ${poolSession(nextPool).B.name.toLowerCase()} block.`);
   if (P.all.some((x) => x.adjusted)) change.push('Pool sessions are kick-heavy to spare what hurt.');
   if (P.lightNext) change.push('Next week is a lighter week.');
-  if (!met) change.push('The plan stays the same, so you can catch up.');
-  if (I && I.weekFrom === ymd(mon)) { [[well, I.wentWell], [watch, I.watchOut], [change, I.changes]].forEach(([arr, src]) => { if (Array.isArray(src) && src.length) arr.splice(0, arr.length, ...src.map(String)); }); }
+  if (I && I.weekFrom === ymd(mon)) { [[well, I.wentWell], [watch, I.watchOut], [change, I.changes]].forEach(([arr, src]) => { if (Array.isArray(src)) arr.splice(0, arr.length, ...src.filter(Boolean).map(String)); }); }
   const recs = records().filter((r) => r.date && r.date >= ymd(mon) && r.date <= ymd(sun));
-  const list = (t, a) => `${sec(t)}${a.map((x) => `<div class="row">${ai(x, 'grow')}</div>`).join('')}`;
+  const list = (t, a) => a.length ? `${sec(t)}${a.map((x) => `<div class="row">${ai(x, 'grow')}</div>`).join('')}` : '';
   return `<a href="#overview" class="back lab">‹ Overview</a><div class="lab m">Sunday review · ${dm(mon)} to ${dm(sun)}</div>
 <h1 class="big" style="font-size:clamp(40px,13vw,56px);margin-top:4px">Week ${isoWeek(mon)}</h1>
-<div style="display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap"><span class="tag${met ? ' inv' : ''}" style="font-size:14px;padding:3px 8px">${met ? 'Goal met' : 'Not met'}</span><span class="t">${ss.length} session${ss.length === 1 ? '' : 's'} (target ${S.prefs.sessions}) · ${np} pool, ${nb} boxing</span></div>
+<div style="display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap"><span class="tag${met ? ' inv' : ''}" style="font-size:14px;padding:3px 8px">${met ? 'Goal met' : 'Not met'}</span><span class="t">${esc(weekLine(mon))}</span></div>
 <p class="d" style="margin:12px 0 0;display:flex;gap:6px;align-items:center">${SPARK}<span>Written by Claude from your week.</span></p>
-${list('Went well', well)}${list('Watch out', watch)}${list('Changes next week', change)}
+${list('Went well', well)}${list('Watch out', watch)}${list('Changes next week', change)}${!well.length && !watch.length && !change.length ? '<p class="d" style="margin:18px 0 0">Nothing worth pointing out this week.</p>' : ''}
 ${recs.length ? `${sec('New records')}${recs.map((r) => `<div class="row"><span class="grow">${r.what}</span><span class="t">${r.value}</span></div>`).join('')}` : ''}
 <a href="#training" class="btn fill wide">See next week's plan</a>`;
 }
@@ -691,28 +929,38 @@ ${recs.length ? `${sec('New records')}${recs.map((r) => `<div class="row"><span 
 function vDrills() {
   const sp = ui.drillSport;
   let items;
+  ui.drillItems = null;
   if (sp === 'pool') {
     const cur = blockAt(ymd(TODAY)).idx;
     items = Object.values(DRILLS).map((d) => {
       const used = pools().filter((h) => BLOCKS[blockAt(h.date).idx].drills.some((k) => DRILLS[k] === d)).length;
       const st = d.b === cur ? 'In your current block' : d.b === cur + 1 ? 'Next block' : d.b < cur ? 'Done' : 'Later';
-      return { name: d.name, tag: BLOCKS[d.b].name, cue: d.cue, aiCue: false, meta: (used ? `Used ${used}× · ` : '') + st };
+      const k = Object.keys(DRILLS).find((x) => DRILLS[x] === d);
+      return { name: d.name, tag: BLOCKS[d.b].name, cue: d.cue, aiCue: false, meta: (used ? `Used ${used}× · ` : '') + st, fk: FIG_OF[k], gear: GEAR[k] || [], pin: { name: d.name, how: d.cue, why: '', looksLike: FIG_OF[k], equipment: GEAR[k] || [] } };
     });
   } else {
     const map = {};
     D.hist.filter((h) => h.sport === 'boxing' && h.logged && h.feedback).forEach((h) => { const k = h.feedback.trim(); map[k] = map[k] || { n: 0, last: h.date }; map[k].n++; map[k].last = h.date; });
     items = Object.entries(map).sort((a, b) => b[1].last.localeCompare(a[1].last)).map(([k, v]) => ({ name: k, tag: 'Coach', cue: 'Homework: shadowbox 3 × 2 min, thinking only about this.', aiCue: true, meta: `From your log, ${dm(parse(v.last))}${v.n > 1 ? ` · your coach said it ${v.n}×` : ''}` }));
   }
+  const sug = aiDrills(sp).map((x) => ({ name: x.name, tag: 'For you', cue: x.how + ' ' + (x.why || ''), aiCue: true, meta: `From your log, ${dm(parse(x.date))}`, fk: figKey(x), gear: x.equipment || [], del: x.name, pin: sp === 'pool' ? x : null }));
+  items = sug.concat(items);
+  ui.drillItems = items;
   return `<a href="#training" class="back lab">‹ Training</a><h1 class="big">Drills</h1>
 <div style="margin-top:20px">${seg('drillSport', [['pool', 'Pool'], ['boxing', 'Boxing']], sp)}</div>
-<p class="d" style="margin:14px 0 0">${sp === 'pool' ? 'Claude picks these for your pool sessions, block by block.' : 'Saved from what you log after class, so your coach’s tips don’t get lost.'}</p>
-<div style="border-top:2px solid var(--ink);margin-top:14px">${items.map((d) => `<div style="padding:14px 0;border-bottom:1px solid var(--rule)"><div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline"><span class="t">${esc(d.name)}</span><span class="tag">${esc(d.tag)}</span></div><div style="margin-top:4px">${d.aiCue ? ai(d.cue, '') : `<p style="margin:0">${esc(d.cue)}</p>`}</div><div class="lab m" style="margin-top:6px">${esc(d.meta)}</div></div>`).join('') || '<p class="d">Nothing yet. Log what your coach says after class and it lands here.</p>'}</div>`;
+<p class="d" style="margin:14px 0 0">${sp === 'pool' ? 'Claude picks these for your pool sessions, block by block. “For you” drills come from what you write in your logs.' : 'Saved from what you log after class, so your coach’s tips don’t get lost. “For you” drills are homework Claude picked from your notes.'}</p>
+<div style="border-top:2px solid var(--ink);margin-top:14px">${items.map((d, i) => {
+    const pinned = d.pin && S.prefs.pinned && S.prefs.pinned.name === d.pin.name;
+    const body = `<div style="padding:14px 0"><div style="display:flex;justify-content:space-between;gap:12px;align-items:baseline"><span class="t">${esc(d.name)}</span><span class="tag${d.tag === 'For you' ? ' inv' : ''}">${esc(d.tag)}</span></div>${fig(d.fk, d.name)}<div style="margin-top:4px">${d.aiCue ? ai(d.cue, '') : `<p style="margin:0">${esc(d.cue)}</p>`}</div>${d.gear && d.gear.length ? `<div class="lab m" style="margin-top:6px">Needs: ${esc(d.gear.join(', '))}</div>` : ''}<div class="lab m" style="margin-top:6px">${esc(d.meta)}${pinned ? ' · in your next swim' : ''}</div></div>`;
+    const acts = (d.pin ? swb('pinDrill', pinned ? 'Unpin' : 'Next swim', `data-v="${i}"`, true) : '') + (d.del ? swb('delDrill', 'Delete', `data-v="${esc(d.del)}"`) : '');
+    return acts ? swipe(body, acts) : `<div style="border-bottom:1px solid var(--rule)">${body}</div>`;
+  }).join('') || '<p class="d">Nothing yet. Log what your coach says after class and it lands here.</p>'}</div>${sp === 'pool' ? hint() : ''}</div>`;
 }
 
 function vPrefs() {
   const p = S.prefs, mon = monday(TODAY);
   const group = (t, list) => `${sec(t)}${list.map(([k, l, v]) => sw(k, v, l)).join('')}`;
-  const done = inRange(mon, TODAY).length, P = buildPlan(), next = P.all.find((x) => x.date >= ymd(TODAY) && x.tag !== 'Missed');
+  const done = inRange(mon, TODAY).length, target = weekTargets(mon).total, P = buildPlan(), next = P.all.find((x) => x.date >= ymd(TODAY));
   const nextTxt = next ? `${DOW[dow(parse(next.date))]} · ${next.sport === 'pool' ? 'Pool' : next.sport === 'boxing' ? 'Boxing' : next.sport}` : 'Rest';
   const grid = []; for (let w = 7; w >= 0; w--) grid.push(`<i class="${w > 0 && weekMet(addDays(mon, -7 * w)) ? 'y' : ''}"></i>`);
   const insight = (vOverviewLine());
@@ -734,32 +982,40 @@ ${data}
 ${group('Sports I do', [['sports.pool', 'Pool · Claude plans it', p.sports.pool], ['sports.boxing', 'Boxing · with a coach, log only', p.sports.boxing], ['sports.run', 'Run', p.sports.run], ['sports.cali', 'Calisthenics at home', p.sports.cali]])}
 ${group('Garmin metrics to analyse', METRICS.filter((m) => !live() || hasData(m.k)).map((m) => ['metrics.' + m.k, m.name, p.metrics[m.k]]))}
 ${live() ? '<p class="d" style="margin:10px 0 0">Only metrics that intervals.icu sends are listed. Body Battery and stress usually don\u2019t come through.</p>' : ''}
-${sec('A week counts as met when')}
-<div class="row" style="align-items:center"><span class="grow">Sessions done</span><div class="step"><button type="button" class="btn" aria-label="Fewer sessions" data-act="sess" data-v="-1">−</button><span class="num" style="font-size:26px;width:28px;text-align:center">${p.sessions}</span><button type="button" class="btn" aria-label="More sessions" data-act="sess" data-v="1">+</button></div></div>
-${sw('everyGoal', p.everyGoal, 'Every sport got at least one session')}
-${group('Plan rules', [['deload', 'Lighter week every 4th week', p.deload], ['move', 'Move missed sessions', p.move], ['painEase', 'Ease off after pain', p.painEase], ['review', 'Sunday review', p.review]])}
-${sec('Days I can train')}
-<div class="seg" style="--n:7;margin-top:12px">${DOW.map((d, i) => `<button type="button" class="btn${p.days[i] ? ' on' : ''}" style="padding:0;font-size:12px" aria-pressed="${p.days[i]}" data-act="day" data-v="${i}">${d}</button>`).join('')}</div>
+${sec('Weekly plan')}
+<p class="d" style="margin:12px 0 0">Any mix counts: ${p.sessions} swims is a met week too. The minimums below shape the plan; boxing stays on its class day.</p>
+<div class="row" style="align-items:center"><span class="grow t">Sessions a week</span><div class="step"><button type="button" class="btn" aria-label="Fewer sessions" data-act="sess" data-v="-1">−</button><span class="num" style="font-size:22px;min-width:36px;text-align:center">${p.sessions}</span><button type="button" class="btn" aria-label="More sessions" data-act="sess" data-v="1">+</button></div></div>
+${SPORTS.filter((k) => p.sports[k]).map((k) => `<div style="padding:14px 0;border-bottom:1px solid var(--rule)"><div style="display:flex;justify-content:space-between;align-items:center"><span><span class="t">${SPORT_NAME[k]}</span> <span class="d">at least</span></span><div class="step"><button type="button" class="btn" aria-label="Fewer ${SPORT_NAME[k]} sessions" data-act="pq" data-k="${k}" data-v="-1">−</button><span class="num" style="font-size:22px;min-width:44px;text-align:center">${p.plan[k].perWeek}×</span><button type="button" class="btn" aria-label="More ${SPORT_NAME[k]} sessions" data-act="pq" data-k="${k}" data-v="1">+</button></div></div>
+<div class="lab m" style="margin-top:8px">Usual days</div><div class="seg" style="--n:7;margin-top:6px">${DOW.map((d, i) => { const on = p.plan[k].days.includes(i); return `<button type="button" class="btn${on ? ' on' : ''}" style="padding:0;font-size:12px" aria-pressed="${on}" data-act="pday" data-k="${k}" data-v="${i}">${d}</button>`; }).join('')}</div>
+${p.paused[k] && p.paused[k] > ymd(TODAY) ? `<div class="row" style="align-items:center;border:0;padding-bottom:0"><span class="grow d">Paused until ${dm(parse(p.paused[k]))}</span><button type="button" class="btn" style="min-height:36px;font-size:12px;border-width:1px" data-act="resume" data-v="${k}">Resume</button></div>` : ''}</div>`).join('')}
+${sw('everyGoal', p.everyGoal, 'Strict: each sport must hit its minimum')}
+<div class="row" style="align-items:center"><label class="grow" for="ptime">Usual pool time (for calendar alerts)</label><input id="ptime" class="fld" type="time" style="width:120px" value="${esc(p.poolTime || '18:00')}"></div>
+${group('Plan rules', [['deload', 'Lighter week every 4th week', p.deload], ['move', "Move a swim you didn't make to a free day", p.move], ['painEase', 'Ease off after pain', p.painEase], ['review', 'Sunday review', p.review]])}
+${sec('About you', 'optional')}
+<p class="d" style="margin:12px 0 0">Lets Claude compare your VO2 max with typical values for your age and sex (Cooper Institute norms, the ones Garmin uses).</p>
+<div class="seg" style="--n:2;margin-top:12px;align-items:end"><div><label class="q" for="age">Age</label><input id="age" class="fld" type="number" inputmode="numeric" min="16" max="90" value="${p.profile.age || ''}" placeholder="e.g. 25"></div><div><span class="q">Sex</span>${seg('sex', [['male', 'Male'], ['female', 'Female']], p.profile.sex)}</div></div>
 ${group('Claude coach', [['drills', 'Suggest technique drills', p.drills], ['autoAdjust', 'Change intensity without asking', p.autoAdjust]])}
 <p class="d" style="margin:12px 0 0">Runs on Mistral (EU) with training on your data switched off. Only short summaries are sent: no name, email or GPS.</p>
 ${sec('Home screen widget', 'preview')}
 <p class="d" style="margin:12px 0 0">Free with the Scriptable app on iPhone. It reads the same data as this app and refreshes a few times an hour, as iOS allows. Setup is in the guide.</p>
 <div class="wid">
-<div class="wsm" aria-label="Small widget preview"><div class="lab" style="display:flex;justify-content:space-between"><span>Wk ${isoWeek(TODAY)}</span><span>${done}/${p.sessions}</span></div>
-<div class="wdots">${Array.from({ length: p.sessions }, (_, i) => `<i class="${i < done ? 'y' : ''}"></i>`).join('')}</div>
+<div class="wsm" aria-label="Small widget preview"><div class="lab" style="display:flex;justify-content:space-between"><span>Wk ${isoWeek(TODAY)}</span><span>${done}/${target}</span></div>
+<div class="wdots">${Array.from({ length: target }, (_, i) => `<i class="${i < done ? 'y' : ''}"></i>`).join('')}</div>
 <div><div class="lab m" style="font-size:10px">Next</div><div class="num" style="font-size:20px;line-height:1.05;text-transform:uppercase">${esc(nextTxt)}</div></div></div>
 <div class="wmd" aria-label="Medium widget preview"><div style="display:flex;flex-direction:column;justify-content:space-between;flex:none">
-<div class="lab">Last 8 weeks</div><div class="wgrid">${grid.join('')}</div><div><div class="num" style="font-size:30px;line-height:1">${done}/${p.sessions}</div><div class="lab m" style="font-size:10px">this week</div></div></div>
+<div class="lab">Last 8 weeks</div><div class="wgrid">${grid.join('')}</div><div><div class="num" style="font-size:30px;line-height:1">${done}/${target}</div><div class="lab m" style="font-size:10px">this week</div></div></div>
 <div style="display:flex;flex-direction:column;justify-content:space-between;border-left:1.5px solid var(--ink);padding-left:12px"><div><div class="lab m" style="font-size:10px">Next</div><div class="t" style="font-size:15px">${esc(nextTxt)}</div></div>
-<p class="ai" style="margin:0;font-size:12px;line-height:1.35">${SPARK}<span>${esc(insight)}</span></p></div></div>
+${insight ? `<p class="ai" style="margin:0;font-size:12px;line-height:1.35">${SPARK}<span>${esc(insight)}</span></p>` : ''}</div></div>
 </div>
 ${live() ? '' : `${sec('Demo data')}
 <div class="seg" style="--n:2;margin-top:14px"><button type="button" class="btn" data-act="reseed">New random data</button><button type="button" class="btn" data-act="reset">Reset everything</button></div>
 <p class="d" style="margin:12px 0 0">Demo logs, goals and settings stay in this browser only.</p>`}`;
 }
 function vOverviewLine() {
-  const bad = METRICS.filter((m) => m.better && S.prefs.metrics[m.k]).map((m) => { const [a, b] = metric(m.k, addDays(TODAY, -6), TODAY); return { m, r: (a - b) / (b || 1) * m.better }; }).sort((x, y) => x.r - y.r)[0];
-  return bad && bad.r < -.02 ? `${bad.m.name} is your weak spot this week.` : 'Recovering well this week.';
+  const I = freshInsights();
+  if (I && I.weekLine) return I.weekLine;
+  const bad = METRICS.filter((m) => m.better && S.prefs.metrics[m.k] && hasData(m.k)).map((m) => { const [a, b] = metric(m.k, addDays(TODAY, -6), TODAY); return { m, r: (a - b) / (b || 1) * m.better }; }).sort((x, y) => x.r - y.r)[0];
+  return bad && bad.r < -.05 ? `${bad.m.name} is below your normal this week.` : null;
 }
 
 /* ---------- routing & events ---------- */
@@ -770,27 +1026,31 @@ function render() {
   let r = location.hash.slice(1);
   if (!VIEWS[r]) r = 'overview';
   $('#view').innerHTML = VIEWS[r]();
+  openF = null;
   const tab = PARENT[r] || r;
   document.querySelectorAll('nav.tabs a').forEach((a) => { if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   if (r !== lastRoute) { window.scrollTo(0, 0); lastRoute = r; }
 }
 let tt;
-function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('show'), 1800); }
+function toast(t, undo) { const el = $('#toast'); el.innerHTML = esc(t) + (undo ? '<button type="button" class="tundo" data-act="undo">Undo</button>' : ''); ui.undo = undo || null; el.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => { el.classList.remove('show'); ui.undo = null; }, undo ? 5000 : 1800); }
 const go = (r) => { if (location.hash === '#' + r) render(); else location.hash = r; };
 const keep = () => { const y = window.scrollY; render(); window.scrollTo(0, y); };
 
 async function saveLogNow() {
-  const sp = ui.logSport, f = ui.form;
-  let s = latestUnlogged(sp);
-  const entry = { logged: true, feel: f.feel, pain: f.pain, where: f.pain === 'no' ? '' : f.where };
+  const f = ui.form, editing = ui.editId ? D.hist.find((h) => h.id === ui.editId) : null;
+  const sp = editing ? editing.sport : ui.logSport;
+  let s = editing || latestUnlogged(sp);
+  const entry = { logged: true, feel: f.feel, pain: f.pain, where: f.pain === 'no' ? '' : f.where, notes: (f.notes || '').trim() };
   if (sp === 'boxing') Object.assign(entry, { taught: f.taught, feedback: f.feedback, rounds: f.rounds });
   else {
     Object.assign(entry, { planned: f.planned, result: f.result, tried: f.tried });
     const ns = parseFloat(f.nonstop);
     if (!isNaN(ns) && ns > 0) entry.nonstop = ns;
   }
-  const manual = !s;
-  if (!s) s = sp === 'pool' ? { id: 'm' + Date.now(), date: ymd(TODAY), sport: 'pool', dist: 0, min: 0, hr: 0, load: 0 } : { id: 'm' + Date.now(), date: ymd(TODAY), sport: 'boxing', min: 60, hr: 0, load: 0 };
+  const manual = !s || !!s.manual, date = f.date || ymd(TODAY);
+  if (!s) s = sp === 'pool' ? { id: 'm' + Date.now(), date, sport: 'pool', dist: 0, min: 0, hr: 0, load: 0, manual: true } : { id: 'm' + Date.now(), date, sport: 'boxing', min: 60, hr: 0, load: 0, manual: true };
+  else if (manual && f.date) s.date = f.date;
+  const done = () => { if (sp === 'pool' && !editing && S.prefs.pinned) { S.prefs.pinned = null; pushState(); } ui.editId = null; ui.saved = s.id; ui.form = blankForm(); };
   if (live()) {
     ui.thinking = true; keep();
     try {
@@ -798,8 +1058,9 @@ async function saveLogNow() {
       const res = await apiPost({ action: 'saveLog', session, log: entry, context: { block: sp === 'pool' ? BLOCKS[blockAt(s.date).idx].name : null } });
       const stored = Object.assign({}, entry, { advice: res.advice, adviceSource: res.source });
       if (manual) stored.session = session;
-      REMOTE.logs = REMOTE.logs || {}; REMOTE.logs[s.id] = stored; saveCache(); gen();
-      ui.saved = s.id; ui.form = blankForm(); ui.thinking = false;
+      REMOTE.logs = REMOTE.logs || {}; REMOTE.logs[s.id] = stored;
+      if (res.advice && res.advice.drill) { REMOTE.aiDrills = (REMOTE.aiDrills || []).filter((x) => !(x.sport === s.sport && x.name.toLowerCase() === res.advice.drill.name.toLowerCase())).concat([Object.assign({ sport: s.sport, date: s.date, fromLog: s.id }, res.advice.drill)]).slice(-20); }
+      saveCache(); done(); gen(); ui.thinking = false;
       toast('Saved to your Sheet'); keep();
     } catch (err) {
       ui.thinking = false; keep();
@@ -809,12 +1070,31 @@ async function saveLogNow() {
   } else {
     Object.assign(s, entry);
     s.advice = coachFor(s);
-    if (manual) S.extra.push(s); else S.logs[s.id] = Object.assign({}, entry, { advice: s.advice });
-    persist(); gen(); ui.saved = s.id; ui.form = blankForm();
+    if (s.advice.drill) S.aiDrills = S.aiDrills.filter((x) => !(x.sport === s.sport && x.name === s.advice.drill.name)).concat([Object.assign({ sport: s.sport, date: s.date, fromLog: s.id }, s.advice.drill)]).slice(-20);
+    if (manual) { if (!S.extra.some((x) => x.id === s.id)) S.extra.push(s); } else S.logs[s.id] = Object.assign({}, entry, { advice: s.advice });
+    done(); persist(); gen();
     toast('Saved'); keep();
   }
   const card = document.querySelector('.panel'); if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+function doSync() {
+  if (!live()) { gen(); keep(); toast('Demo data: nothing to sync'); return Promise.resolve(); }
+  toast('Syncing with intervals.icu…');
+  return apiPost({ action: 'sync' }).then(() => refresh()).then(() => toast('Synced')).catch((err) => toast(String(err.message || 'Sync failed').slice(0, 80)));
+}
+const formFrom = (h) => Object.assign(blankForm(), { feel: h.feel || 4, planned: h.planned || 'yes', result: h.result || 'partly', pain: h.pain || 'no', where: h.where || 'shoulder', rounds: h.rounds ?? 2, taught: h.taught || '', feedback: h.feedback || '', tried: h.tried || '', nonstop: h.nonstop || '', notes: h.notes || '', date: h.manual ? h.date : '' });
+function delLog(id) {
+  const h = D.hist.find((x) => x.id === id);
+  if (!h || !confirm(h.manual ? 'Delete this session?' : 'Delete your log for this session? The swim from your watch stays.')) return;
+  ui.editId = null; ui.saved = null;
+  if (live()) {
+    apiPost({ action: 'deleteLog', id }).then(() => { if (REMOTE.logs) delete REMOTE.logs[id]; saveCache(); gen(); keep(); toast('Deleted'); }).catch(() => toast("Couldn't delete. Try again."));
+  } else {
+    if (h.manual) S.extra = S.extra.filter((x) => x.id !== id); else S.logs[id] = { logged: false, feel: null, advice: null, notes: '', tried: '' };
+    persist(); gen(); keep(); toast('Deleted');
+  }
+}
+function setDrills(list) { if (live()) { REMOTE.aiDrills = list; saveCache(); } else S.aiDrills = list; gen(); pushState(); }
 async function connect(url, token) {
   const before = API;
   API = { url, token };
@@ -837,23 +1117,54 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]');
   if (!b) return;
   const act = b.dataset.act, v = b.dataset.v, f = ui.form;
-  if (act === 'sport') { ui.logSport = v; ui.saved = null; return keep(); }
+  if (act === 'sport') { ui.logSport = v; ui.saved = null; ui.editId = null; ui.form.date = ''; return keep(); }
   if (act.startsWith('f-')) { const k = act.slice(2); f[k] = k === 'feel' ? +v : v; return keep(); }
   if (act === 'rounds') { f.rounds = clamp(f.rounds + +v, 0, 15); return keep(); }
   if (act === 'saveLog') { if (!ui.thinking) saveLogNow(); return; }
   if (act === 'addNote') { const s = D.hist.find((h) => h.id === ui.saved); if (s && s.advice) { S.notes.push(s.advice.technique); pushState(); } ui.saved = null; toast('Added to plan'); return keep(); }
   if (act === 'dismiss') { ui.saved = null; return keep(); }
   if (act === 'openPool') { ui.poolId = b.dataset.id; return go('pool'); }
-  if (act === 'logPool') { ui.logSport = 'pool'; ui.saved = null; return go('log'); }
-  if (act === 'logBoxing') { ui.logSport = 'boxing'; ui.saved = null; return go('log'); }
+  if (act === 'logPool') { ui.logSport = 'pool'; ui.saved = null; ui.editId = null; return go('log'); }
+  if (act === 'logBoxing') { ui.logSport = 'boxing'; ui.saved = null; ui.editId = null; return go('log'); }
   if (act === 'drillSport') { ui.drillSport = v; return keep(); }
-  if (act === 'newGoal') { ui.addGoal = true; keep(); const n = $('#gn'); if (n) n.focus(); return; }
-  if (act === 'cancelGoal') { ui.addGoal = false; return keep(); }
-  if (act === 'delGoal') { S.goals = S.goals.filter((g) => g.id !== b.dataset.id); pushState(); toast('Goal removed'); return keep(); }
+  if (act === 'undo') { const u = ui.undo; ui.undo = null; $('#toast').classList.remove('show'); if (u) u(); return; }
+  if (act === 'newGoal') { ui.goalForm = 'new'; keep(); const n = $('#gn'); if (n) n.focus(); return; }
+  if (act === 'editGoal') { ui.goalForm = b.dataset.id; return keep(); }
+  if (act === 'cancelGoal') { ui.goalForm = null; return keep(); }
+  if (act === 'goalNow') { const g = S.goals.find((x) => x.id === b.dataset.id); const n = g && prompt(`Where are you now? (${g.unit || 'number'})`, g.now); if (n != null && n !== '' && !isNaN(parseFloat(n))) { g.now = parseFloat(n); pushState(); toast('Progress saved'); keep(); } return; }
+  if (act === 'delGoal') { const i = S.goals.findIndex((g) => g.id === b.dataset.id); if (i < 0) return; const [gone] = S.goals.splice(i, 1); if (ui.goalForm === gone.id) ui.goalForm = null; pushState(); keep(); toast('Goal deleted', () => { S.goals.splice(i, 0, gone); pushState(); keep(); }); return; }
+  if (act === 'openLog') { const h = D.hist.find((x) => x.id === b.dataset.id); if (!h) return; if (h.logged === true || h.manual) { ui.editId = h.id; ui.form = formFrom(h); } else { ui.editId = null; ui.form = blankForm(); ui.logSport = h.sport; } ui.saved = null; return go('log'); }
+  if (act === 'cancelEditLog') { ui.editId = null; ui.form = blankForm(); return keep(); }
+  if (act === 'logManual') { ui.editId = null; ui.saved = null; ui.form = blankForm(); ui.logSport = 'boxing'; return go('log'); }
+  if (act === 'delLog') { delLog(b.dataset.id); return; }
+  if (act === 'delNote') { const i = +v, gone = S.notes[i]; S.notes.splice(i, 1); pushState(); keep(); toast('Deleted', () => { S.notes.splice(i, 0, gone); pushState(); keep(); }); return; }
+  if (act === 'delDrill') { const before = (D.aiDrills || []).slice(); setDrills(before.filter((x) => !(x.sport === ui.drillSport && x.name === v))); if (S.prefs.pinned && S.prefs.pinned.name === v) { S.prefs.pinned = null; pushState(); } keep(); toast('Drill deleted', () => { setDrills(before); keep(); }); return; }
+  if (act === 'pinDrill') { const d = ui.drillItems && ui.drillItems[+v]; if (!d || !d.pin) return; const same = S.prefs.pinned && S.prefs.pinned.name === d.pin.name; S.prefs.pinned = same ? null : { name: d.pin.name, how: d.pin.how, why: d.pin.why || '', looksLike: d.pin.looksLike || figKey(d.pin), equipment: d.pin.equipment || [] }; pushState(); keep(); toast(same ? 'Removed from next swim' : 'Added to your next swim'); return; }
+  if (act === 'skipPlan') { const [week, idx] = b.dataset.k.split(':'), before = S.prefs.weekPlans[week]; editWeek(week, (list) => list.splice(+idx, 1)); keep(); toast('Skipped this week', () => { if (before) S.prefs.weekPlans[week] = before; else delete S.prefs.weekPlans[week]; pushState(); gen(); keep(); }); return; }
+  if (act === 'addSess') { ui.addFor = v; return keep(); }
+  if (act === 'cancelAdd') { ui.addFor = null; return keep(); }
+  if (act === 'addSport') { ui.addSport = v; return keep(); }
+  if (act === 'addDay') { const week = ui.addFor, sps = activeSports(), sp = sps.includes(ui.addSport) ? ui.addSport : sps[0]; ui.addFor = null; editWeek(week, (list) => list.push({ sport: sp, day: +v })); toast(SPORT_NAME[sp] + ' added'); return keep(); }
+  if (act === 'ckKeep') { S.prefs.checkins[v] = ymd(TODAY); pushState(); toast("Good. I'll keep it in the plan"); return keep(); }
+  if (act === 'ckPause') { S.prefs.paused[v] = ymd(addDays(TODAY, 28)); pushState(); gen(); toast('Paused for 4 weeks'); return keep(); }
+  if (act === 'ckStop') { const was = S.prefs.sports[v]; S.prefs.sports[v] = false; pushState(); gen(); keep(); toast(SPORT_NAME[v] + ' removed from the plan', () => { S.prefs.sports[v] = was; pushState(); gen(); keep(); }); return; }
+  if (act === 'resume') { delete S.prefs.paused[v]; S.prefs.checkins[v] = ymd(TODAY); pushState(); gen(); return keep(); }
+  if (act === 'sess') { S.prefs.sessions = clamp((S.prefs.sessions || 3) + +v, 1, 7); pushState(); gen(); return keep(); }
+  if (act === 'ics') { const it = buildPlan().all.find((x) => x.id === b.dataset.id); if (!it) return; const blob = new Blob([icsFor(it, poolSession(it))], { type: 'text/calendar' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'pool-' + it.date + '.ics'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); return; }
   if (act === 'tog') { const ks = b.dataset.k.split('.'); let o = S.prefs; while (ks.length > 1) o = o[ks.shift()]; o[ks[0]] = !o[ks[0]]; pushState(); return keep(); }
-  if (act === 'sess') { S.prefs.sessions = clamp(S.prefs.sessions + +v, 1, 7); pushState(); return keep(); }
-  if (act === 'day') { S.prefs.days[+v] = !S.prefs.days[+v]; pushState(); return keep(); }
-  if (act === 'syncNow') { toast('Syncing with intervals.icu…'); apiPost({ action: 'sync' }).then(() => refresh()).then(() => toast('Synced')).catch((err) => toast(String(err.message || 'Sync failed').slice(0, 80))); return; }
+  if (act === 'pq') { const pl = S.prefs.plan[b.dataset.k]; pl.perWeek = clamp(pl.perWeek + +v, 0, 7); pushState(); return keep(); }
+  if (act === 'pday') { const pl = S.prefs.plan[b.dataset.k], d = +v; pl.days = pl.days.includes(d) ? pl.days.filter((x) => x !== d) : pl.days.concat([d]).sort(); pushState(); return keep(); }
+  if (act === 'sex') { S.prefs.profile.sex = S.prefs.profile.sex === v ? '' : v; pushState(); return keep(); }
+  if (act === 'editPlan') { ui.edit = ui.edit === b.dataset.k ? null : b.dataset.k; return keep(); }
+  if (act === 'cancelEdit') { ui.edit = null; return keep(); }
+  if (act === 'moveTo' || act === 'skipItem') {
+    if (!ui.edit) return;
+    const [week, idx] = ui.edit.split(':');
+    editWeek(week, (list) => { if (act === 'skipItem') list.splice(+idx, 1); else if (list[+idx]) list[+idx].day = +v; });
+    toast(act === 'skipItem' ? 'Skipped for this week' : 'Moved'); return keep();
+  }
+  if (act === 'resetWeek') { delete S.prefs.weekPlans[v]; ui.edit = null; pushState(); gen(); toast('Back to your usual days'); return keep(); }
+  if (act === 'syncNow') { doSync(); return; }
   if (act === 'aiNow') { toast('Asking Claude…'); apiPost({ action: 'insights' }).then((r) => { REMOTE.insights = r.insights; saveCache(); gen(); keep(); toast(r.note ? 'Already fresh' : 'Insights updated'); }).catch((err) => { ui.aiError = String(err.message || err); keep(); toast(D.ai ? 'Claude failed, see Settings' : 'Claude is off: add your Mistral key'); }); return; }
   if (act === 'disconnect') { try { localStorage.removeItem(API_KEY); localStorage.removeItem(CACHE_KEY); } catch (e2) {} API = null; REMOTE = null; try { S = fill(JSON.parse(localStorage.getItem(KEY))); } catch (e3) { S = fill(); } if (!S.goals) S.goals = defaultGoals(); gen(); toast('Back to demo data'); return keep(); }
   if (act === 'reseed') { S.seed = Math.floor(Math.random() * 1e9); S.logs = {}; S.extra = []; persist(); gen(); toast('New random data'); return keep(); }
@@ -863,13 +1174,68 @@ document.addEventListener('submit', (e) => {
   if (e.target.id === 'connectForm') { e.preventDefault(); connect($('#cu').value.trim(), $('#ct').value.trim()); return; }
   if (e.target.id !== 'goalForm') return;
   e.preventDefault();
-  const n = parseFloat($('#gnow').value), t = parseFloat($('#gt').value);
-  if (!$('#gn').value.trim() || isNaN(n) || isNaN(t)) return;
-  S.goals.push({ id: 'g' + Date.now(), name: $('#gn').value.trim(), now: n, start: n, target: t, unit: $('#gu').value.trim(), by: $('#gby').value || ymd(addDays(TODAY, 60)) });
-  ui.addGoal = false; pushState(); toast('Goal added'); keep();
+  const t = parseFloat($('#gt').value), name = $('#gn').value.trim(), by = $('#gby').value || ymd(addDays(TODAY, 60));
+  const nowEl = $('#gnow'), n = nowEl ? parseFloat(nowEl.value) : null;
+  if (!name || isNaN(t) || (nowEl && isNaN(n))) return;
+  const g = ui.goalForm && ui.goalForm !== 'new' ? S.goals.find((x) => x.id === ui.goalForm) : null;
+  if (g) { Object.assign(g, { name, target: t, by }); if (nowEl) g.now = n; if ($('#gu')) g.unit = $('#gu').value.trim(); toast('Goal saved'); }
+  else { S.goals.push({ id: 'g' + Date.now(), name, now: n, start: n, target: t, unit: $('#gu').value.trim(), by }); toast('Goal added'); }
+  ui.goalForm = null; pushState(); keep();
 });
 document.addEventListener('input', (e) => { const k = e.target.dataset && e.target.dataset.f; if (k) ui.form[k] = e.target.value; });
+document.addEventListener('change', (e) => { if (e.target.id === 'ldate' && e.target.value) { ui.form.date = e.target.value > ymd(TODAY) ? ymd(TODAY) : e.target.value; return keep(); } if (e.target.id === 'ptime' && e.target.value) { S.prefs.poolTime = e.target.value; pushState(); return; } if (e.target.id === 'age') { const n = parseInt(e.target.value, 10); S.prefs.profile.age = n >= 16 && n <= 90 ? n : null; pushState(); keep(); } });
 window.addEventListener('hashchange', render);
+/* ---------- phone gestures: swipe rows, swipe between tabs, swipe right to go back, pull down to sync ---------- */
+const TABS = ['overview', 'training', 'log', 'goals'];
+let g = null, sup = 0, openF = null;
+const route = () => { const r = location.hash.slice(1); return VIEWS[r] ? r : 'overview'; };
+const closeOpen = () => { if (openF) { openF.style.transform = ''; openF.dataset.off = 0; openF = null; } };
+const acts = (f, side) => f.parentNode.querySelector(':scope > .swa.' + side);
+document.addEventListener('touchstart', (e) => {
+  if (e.touches.length !== 1) { g = null; return; }
+  const t = e.touches[0], f = e.target.closest('.swf');
+  if (openF && f !== openF && !e.target.closest('.swa')) { closeOpen(); sup = Date.now(); }
+  g = { x0: t.clientX, y0: t.clientY, dx: 0, dy: 0, lock: null, f, base: f ? +(f.dataset.off || 0) : 0, top: window.scrollY <= 0, skip: !!e.target.closest('input,textarea,select,.gh,.fig') };
+}, { passive: true });
+document.addEventListener('touchmove', (e) => {
+  if (!g) return;
+  const t = e.touches[0]; g.dx = t.clientX - g.x0; g.dy = t.clientY - g.y0;
+  if (!g.lock && Math.abs(g.dx) + Math.abs(g.dy) > 10) g.lock = Math.abs(g.dx) > Math.abs(g.dy) * 1.2 ? 'x' : 'y';
+  if (g.lock === 'x' && g.f) {
+    e.preventDefault();
+    const r = acts(g.f, 'r'), l = acts(g.f, 'l'), lo = r ? -r.offsetWidth - 24 : 0, hi = l ? l.offsetWidth + 24 : 0;
+    g.f.classList.add('drag'); g.f.style.transform = `translateX(${clamp(g.base + g.dx, lo, hi)}px)`;
+  } else if (g.lock === 'y' && g.top && g.dy > 0 && !g.skip) {
+    const ptr = $('#ptr'), h = Math.min(110, g.dy * .5);
+    ptr.style.height = h + 'px'; ptr.textContent = h > 60 ? 'Release to sync' : 'Pull to sync';
+  }
+}, { passive: false });
+document.addEventListener('touchend', () => {
+  if (!g) return;
+  const G = g; g = null;
+  const ptr = $('#ptr');
+  if (G.lock === 'x') sup = Date.now();
+  if (G.lock === 'x' && G.f) {
+    G.f.classList.remove('drag');
+    const r = acts(G.f, 'r'), l = acts(G.f, 'l'), pos = G.base + G.dx;
+    const off = r && pos < -45 ? -r.offsetWidth : l && pos > 45 ? l.offsetWidth : 0;
+    G.f.style.transform = off ? `translateX(${off}px)` : ''; G.f.dataset.off = off;
+    if (openF && openF !== G.f) closeOpen();
+    openF = off ? G.f : null;
+    if (off) try { localStorage.setItem('tt-swiped', '1'); } catch (e) {}
+    return;
+  }
+  if (parseFloat(ptr.style.height) > 60) { ptr.textContent = 'Syncing…'; doSync().finally(() => { ptr.style.height = ''; }); return; }
+  ptr.style.height = '';
+  if (G.lock === 'x' && !G.skip && Math.abs(G.dx) > 80 && Math.abs(G.dy) < 60) {
+    const r = route();
+    if (PARENT[r]) { if (G.dx > 0) go(PARENT[r]); return; }
+    const i = TABS.indexOf(r), n = i + (G.dx < 0 ? 1 : -1);
+    if (i >= 0 && n >= 0 && n < TABS.length) go(TABS[n]);
+  }
+});
+document.addEventListener('touchcancel', () => { if (g && g.f) { g.f.classList.remove('drag'); g.f.style.transform = g.base ? `translateX(${g.base}px)` : ''; } g = null; $('#ptr').style.height = ''; });
+document.addEventListener('click', (e) => { if (Date.now() - sup < 350 && !e.target.closest('.swa')) { e.preventDefault(); e.stopPropagation(); } }, true);
 if (!S.goals) { S.goals = defaultGoals(); persist(); }
 if (live() && REMOTE) applyRemote();
 gen();
