@@ -228,9 +228,13 @@ function getState(k) {
 }
 function setState(k, value) { upsert('state', 'key', [{ key: k, json: JSON.stringify(value) }]); }
 /* Watch activities plus sessions logged by hand (boxing), sorted by date. */
+/* Everything before the "Ignore data before" date in Settings (the day the watch arrived) is left out. */
+const dataFrom = () => { const p = getState('prefs') || {}; return /^\d{4}-\d{2}-\d{2}$/.test(p.dataFrom || '') ? p.dataFrom : ''; };
+function readWellness() { const f = dataFrom(); return readObjects('wellness').filter((w) => !f || String(w.date) >= f); }
 function readActs() {
   /* sport is worked out again on read, so older rows follow today's rules (boxing only by name or by hand) */
-  return readObjects('activities').map((a) => Object.assign(a, { sport: a.type || a.name ? sportOf(a) : a.sport }));
+  const f = dataFrom();
+  return readObjects('activities').filter((a) => !f || String(a.date) >= f).map((a) => Object.assign(a, { sport: a.type || a.name ? sportOf(a) : a.sport }));
 }
 function allActs(logs) {
   const acts = readActs();
@@ -395,7 +399,7 @@ function mistral(system, user) {
 /* ================= weekly review (Sunday 19:00) ================= */
 
 function computeFacts() {
-  const wellness = readObjects('wellness'), logs = allLogs(), acts = allActs(logs), p = prefsNow(), goals = getState('goals') || [];
+  const wellness = readWellness(), logs = allLogs(), acts = allActs(logs), p = prefsNow(), goals = getState('goals') || [];
   const today = new Date(), d = (n) => ymd(addDays(today, n));
   const num = (v) => v === '' || v == null || isNaN(Number(v)) ? null : Number(v);
   const avgOf = (k, a, b) => { const v = wellness.filter((w) => w.date >= a && w.date <= b).map((w) => num(w[k])).filter((x) => x != null); return v.length >= 3 ? Math.round(v.reduce((s, x) => s + x, 0) / v.length * 10) / 10 : null; };

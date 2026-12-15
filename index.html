@@ -169,7 +169,7 @@ const SPARK = '<svg width="13" height="13" viewBox="0 0 16 16" role="img" aria-l
 const ai = (text, cls = 'd') => `<p class="ai ${cls}" style="margin:0">${SPARK}<span>${esc(text)}</span></p>`;
 const aiHead = (label = "Claude's take") => `<div class="aihead lab">${SPARK}<span>${label}</span></div>`;
 
-const DEF_PREFS = { sports: { pool: true, boxing: true, run: false, cali: false }, metrics: { rhr: true, hrv: true, sleep: true, vo2: true, load: true, bb: false, stress: false }, planV: 2, sessions: 3, plan: { pool: { perWeek: 1, days: [3, 5] }, boxing: { perWeek: 1, days: [1] }, run: { perWeek: 0, days: [] }, cali: { perWeek: 0, days: [] } }, weekPlans: {}, paused: {}, checkins: {}, pinned: null, profile: { age: null, sex: '' }, everyGoal: false, deload: true, move: true, painEase: true, review: true, drills: true, autoAdjust: false };
+const DEF_PREFS = { sports: { pool: true, boxing: true, run: false, cali: false }, metrics: { rhr: true, hrv: true, sleep: true, vo2: true, load: true, bb: false, stress: false }, planV: 2, sessions: 3, plan: { pool: { perWeek: 1, days: [3, 5] }, boxing: { perWeek: 1, days: [1] }, run: { perWeek: 0, days: [] }, cali: { perWeek: 0, days: [] } }, weekPlans: {}, paused: {}, checkins: {}, pinned: null, dataFrom: '', profile: { age: null, sex: '' }, everyGoal: false, deload: true, move: true, painEase: true, review: true, drills: true, autoAdjust: false };
 const SPORTS = ['pool', 'boxing', 'run', 'cali'];
 const SPORT_NAME = { pool: 'Pool', boxing: 'Boxing', run: 'Run', cali: 'Calisthenics' };
 function normPrefs(src) {
@@ -256,7 +256,9 @@ function genReal() {
   Object.keys(logs).forEach((k) => { const l = logs[k]; if (l.session && !hist.some((h) => h.id === String(l.session.id))) hist.push(Object.assign({ load: 0, manual: true }, l.session, l, { id: String(l.session.id) })); });
   hist.forEach((h) => { if (!h.logged && h.date < ymd(addDays(TODAY, -14))) h.logged = 'old'; });
   hist.sort((a, b) => a.date < b.date ? -1 : 1);
-  D = { days, hist, start: addDays(monday(TODAY), -19 * 7), insights: R.insights || null, ai: !!R.ai, lastSync: R.lastSync || null, aiDrills: R.aiDrills || [] };
+  const from = S.prefs.dataFrom || '';
+  const oldest = { day: days[0] ? days[0].date : null, act: hist[0] || null };
+  D = { days: from ? days.filter((d) => d.date >= from) : days, hist: from ? hist.filter((h) => h.date >= from) : hist, oldest, start: addDays(monday(TODAY), -19 * 7), insights: R.insights || null, ai: !!R.ai, lastSync: R.lastSync || null, aiDrills: R.aiDrills || [] };
 }
 function gen() {
   if (live()) return genReal();
@@ -970,6 +972,8 @@ function vPrefs() {
 <p class="d" style="margin:4px 0 0">${synced ? `Last sync: ${dm(synced)}, ${pad(synced.getHours())}:${pad(synced.getMinutes())}. It runs every morning at 06:00.` : 'No sync yet.'} ${D.ai ? 'Claude: on (Mistral).' : 'Claude: off, add MISTRAL_KEY in Apps Script.'}</p>
 <div class="seg" style="--n:2;margin-top:14px"><button type="button" class="btn" data-act="syncNow">Sync now</button><button type="button" class="btn" data-act="aiNow">New insights</button></div>
 ${ui.aiError ? `<p class="panel" style="margin-top:14px">Last Claude error: ${esc(ui.aiError)}</p>` : ''}
+<label class="q" for="dfrom">Ignore data before</label><input id="dfrom" class="fld" type="date" max="${ymd(TODAY)}" value="${esc(p.dataFrom || '')}">
+<p class="d" style="margin:6px 0 0">Set this to the day you got your watch. Anything older that came in through intervals.icu is hidden here and left out of Claude's insights.${D.oldest && (D.oldest.day || D.oldest.act) ? ` Oldest in your Sheet: ${D.oldest.act ? `activity ${dmy(parse(D.oldest.act.date))} (${esc(D.oldest.act.name || SPORT_NAME[D.oldest.act.sport] || D.oldest.act.sport)})` : ''}${D.oldest.act && D.oldest.day ? ', ' : ''}${D.oldest.day ? `health data ${dmy(parse(D.oldest.day))}` : ''}.` : ''}</p>
 <button type="button" class="btn wide" data-act="disconnect">Disconnect, back to demo</button>`
     : `${sec('Your data', 'demo mode')}
 <p class="d" style="margin:12px 0 0">You're looking at random demo data. Paste the web app URL and token from your Apps Script setup to switch to your own.</p>
@@ -1025,7 +1029,7 @@ let lastRoute = null;
 function render() {
   let r = location.hash.slice(1);
   if (!VIEWS[r]) r = 'overview';
-  $('#view').innerHTML = VIEWS[r]();
+  $('#view').innerHTML = (live() || r === 'prefs' ? '' : '<a href="#prefs" class="lab" style="display:block;margin:0 0 6px;padding:8px 10px;border:1.5px solid var(--ink);text-decoration:none;color:var(--ink)">Demo data, not yours · connect in Settings ›</a>') + VIEWS[r]();
   openF = null;
   const tab = PARENT[r] || r;
   document.querySelectorAll('nav.tabs a').forEach((a) => { if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
@@ -1183,7 +1187,7 @@ document.addEventListener('submit', (e) => {
   ui.goalForm = null; pushState(); keep();
 });
 document.addEventListener('input', (e) => { const k = e.target.dataset && e.target.dataset.f; if (k) ui.form[k] = e.target.value; });
-document.addEventListener('change', (e) => { if (e.target.id === 'ldate' && e.target.value) { ui.form.date = e.target.value > ymd(TODAY) ? ymd(TODAY) : e.target.value; return keep(); } if (e.target.id === 'ptime' && e.target.value) { S.prefs.poolTime = e.target.value; pushState(); return; } if (e.target.id === 'age') { const n = parseInt(e.target.value, 10); S.prefs.profile.age = n >= 16 && n <= 90 ? n : null; pushState(); keep(); } });
+document.addEventListener('change', (e) => { if (e.target.id === 'dfrom') { S.prefs.dataFrom = e.target.value || ''; pushState(); gen(); toast(e.target.value ? 'Hiding data before ' + dmy(parse(e.target.value)) : 'Showing all data'); return keep(); } if (e.target.id === 'ldate' && e.target.value) { ui.form.date = e.target.value > ymd(TODAY) ? ymd(TODAY) : e.target.value; return keep(); } if (e.target.id === 'ptime' && e.target.value) { S.prefs.poolTime = e.target.value; pushState(); return; } if (e.target.id === 'age') { const n = parseInt(e.target.value, 10); S.prefs.profile.age = n >= 16 && n <= 90 ? n : null; pushState(); keep(); } });
 window.addEventListener('hashchange', render);
 /* ---------- phone gestures: swipe rows, swipe between tabs, swipe right to go back, pull down to sync ---------- */
 const TABS = ['overview', 'training', 'log', 'goals'];
